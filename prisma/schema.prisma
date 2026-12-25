@@ -126,3 +126,18 @@ model Generation {
   @@index([shop, createdAt])
   @@index([shop, ipHash, createdAt])
 }
+
+/// Who accessed personal data (intakes, proof pages, approvals). No PII stored here.
+model DataAccessLog {
+  id         String   @id @default(cuid())
+  shop       String
+  /// merchant | buyer | system | webhook
+  actor      String
+  /// e.g. intake.list | intake.view | intake.approve
+  action     String
+  targetType String?
+  targetId   String?
+  createdAt  DateTime @default(now())
+
+  @@index([shop, createdAt])
+}

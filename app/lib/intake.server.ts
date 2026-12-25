@@ -18,6 +18,8 @@ import prisma from "../db.server";
 import { PROXY_PREFIX } from "./http.server";
 import type { AdminGraphql } from "./product.server";
 import { sendIntakeEmail } from "./email.server";
+import { encryptPii } from "./crypto.server";
+import { logDataAccess } from "./accesslog.server";
 
 export interface IntakeSettings {
   enabled: boolean;
@@ -420,7 +422,8 @@ export async function createIntakesForOrder(params: {
           productTitle: line.title ?? null,
           variantTitle: line.variant_title ?? null,
           quantity: line.quantity ?? 1,
-          customerEmail: buyerEmail,
+          // Personal data at rest is encrypted (AES-256-GCM), see lib/crypto.server.ts
+          customerEmail: encryptPii(buyerEmail),
           status: "awaiting_buyer",
           token: newIntakeToken(),
           tokenExpiresAt: new Date(Date.now() + expiresInMs),
@@ -429,7 +432,8 @@ export async function createIntakesForOrder(params: {
       rows.push({
         token: row.token,
         productTitle: row.productTitle,
-        customerEmail: row.customerEmail,
+        // plaintext only in memory for the notification email; never logged
+        customerEmail: buyerEmail,
         tokenExpiresAt: row.tokenExpiresAt,
       });
     } catch (error) {
@@ -556,6 +560,14 @@ export async function approveIntake(params: {
       presetName: generation.presetName,
       approvedAt: new Date(),
     },
+  });
+
+  await logDataAccess({
+    shop,
+    actor: "buyer",
+    action: "intake.approve",
+    targetType: "order_intake",
+    targetId: intake.id,
   });
 
   if (admin) {

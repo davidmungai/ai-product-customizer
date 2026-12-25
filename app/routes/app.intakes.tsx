@@ -11,6 +11,9 @@ import {
   updateIntakeSettings,
 } from "../lib/intake.server";
 import { isEmailConfigured } from "../lib/email.server";
+import { decryptPii } from "../lib/crypto.server";
+import { logDataAccess } from "../lib/accesslog.server";
+import { maybeRunRetentionSweep } from "../lib/retention.server";
 
 const STATUS_LABEL: Record<string, string> = {
   awaiting_buyer: "Waiting for buyer",
@@ -30,6 +33,10 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
   const shop = session.shop;
 
+  // Personal-data controls: opportunistic retention sweep + access logging.
+  await maybeRunRetentionSweep();
+  await logDataAccess({ shop, actor: "merchant", action: "intake.list", targetType: "order_intake" });
+
   const settings = await getIntakeSettings(shop);
   const rows = await prisma.orderIntake.findMany({
     where: { shop },
@@ -48,7 +55,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       createdAt: row.createdAt.toISOString(),
       expiresAt: row.tokenExpiresAt.toISOString(),
       prompt: row.prompt,
-      customerEmail: row.customerEmail,
+      customerEmail: decryptPii(row.customerEmail),
       link: status === "awaiting_buyer" ? intakeUrl(shop, row.token) : null,
       orderUrl: row.orderNumber ? `https://${shop}/admin/orders/${row.orderNumber}` : null,
     };

@@ -70,3 +70,14 @@ export async function readImage(filename: string): Promise<Buffer | null> {
     return null;
   }
 }
+
+/** Delete a stored image (retention sweep / uninstall purge). */
+export async function deleteImage(filename: string): Promise<boolean> {
+  if (!SAFE_FILENAME.test(filename)) return false;
+  try {
+    await fs.unlink(path.join(storageDir(), filename));
+    return true;
+  } catch {
+    return false;
+  }
+}

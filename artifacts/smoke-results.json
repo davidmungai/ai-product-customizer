@@ -1,5 +1,5 @@
 {
-  "ranAt": "2026-12-25T17:39:08.426Z",
+  "ranAt": "2026-12-25T18:11:32.081Z",
   "base": "http://localhost:3100",
   "passed": 15,
   "failed": 0,
@@ -32,17 +32,17 @@
     {
       "name": "generate: live AI call returns generationId + imageUrl",
       "pass": true,
-      "detail": "status=200 generationId=cmy39ykfw0009k57zripmluhg time=11.0s imageUrl=/apps/ai-customizer/image/cmy39ykfw0009k57zripmluhg body="
+      "detail": "status=200 generationId=cmy3b46yg0000k5ybfn4mmt4n time=12.6s imageUrl=/apps/ai-customizer/image/cmy3b46yg0000k5ybfn4mmt4n body="
     },
     {
       "name": "generate: row persisted as done with composed prompt",
       "pass": true,
-      "detail": "status=done imageFile=cmy39ykfw0009k57zripmluhg.jpg promptChars=322"
+      "detail": "status=done imageFile=cmy3b46yg0000k5ybfn4mmt4n.jpg promptChars=322"
     },
     {
       "name": "image: served through proxy with image content-type",
       "pass": true,
-      "detail": "status=200 contentType=image/jpeg bytes=107727"
+      "detail": "status=200 contentType=image/jpeg bytes=108210"
     },
     {
       "name": "image: unknown id -> 404",

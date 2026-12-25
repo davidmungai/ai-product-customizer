@@ -1,16 +1,19 @@
 import type { ActionFunctionArgs } from "react-router";
 import { authenticate } from "../shopify.server";
-import db from "../db.server";
+import { purgeShopData } from "../lib/retention.server";
 
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const { shop, session, topic } = await authenticate.webhook(request);
+  const { shop, topic } = await authenticate.webhook(request);
 
   console.log(`Received ${topic} webhook for ${shop}`);
 
-  // Webhook requests can trigger multiple times and after an app has already been uninstalled.
-  // If this webhook already ran, the session may have been deleted previously.
-  if (session) {
-    await db.session.deleteMany({ where: { shop } });
+  // Data-protection policy: when the app is uninstalled, delete every record
+  // and file stored for the shop (intakes, designs, images, settings, sessions,
+  // access logs). Idempotent: webhooks can be retried or arrive twice.
+  try {
+    await purgeShopData(shop);
+  } catch (error) {
+    console.warn("[uninstall] purge failed:", error instanceof Error ? error.message : error);
   }
 
   return new Response();

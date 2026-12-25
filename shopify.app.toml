@@ -37,16 +37,17 @@ api_version = "2026-10"
   topics = ["app/scopes_update"]
   uri = "/webhooks/app/scopes_update"
 
-  # NOTE: orders/create is required by the intake flow (app/routes/webhooks.orders.create.tsx)
-  # but Shopify blocks subscriptions to protected-customer-data topics until the app's
-  # Protected customer data access is approved. The PCD development-access form is filled in
-  # (Level 1 customer data + email) but shows "Requirements not met" because of the honest
-  # No answers (retention, encryption at rest, backups, DLP, access logging, incident response).
-  # Re-enable this subscription once PCD requirements are met:
-  #
-  # [[webhooks.subscriptions]]
-  # topics = ["orders/create"]
-  # uri = "/webhooks/orders/create"
+  # Handled by: app/routes/webhooks.orders.create.tsx
+  # Links AI designs (`_ai_gen` line properties) and creates order-intake rows.
+  [[webhooks.subscriptions]]
+  topics = ["orders/create"]
+  uri = "/webhooks/orders/create"
+
+  # Mandatory compliance webhooks (customer data requests / erasure).
+  # One endpoint, dispatched by X-Shopify-Topic — see app/routes/webhooks.compliance.tsx
+  [[webhooks.subscriptions]]
+  compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]
+  uri = "/webhooks/compliance"
 
 [app_proxy]
 # Storefront requests to {store}/apps/ai-customizer/* are signed by Shopify and

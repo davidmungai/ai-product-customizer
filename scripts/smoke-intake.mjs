@@ -195,13 +195,14 @@ async function main() {
     `lineItems=${intakeRows.map((row) => row.lineItemId).join(",")}`,
   );
   check(
-    "intake: awaiting_buyer with token, future expiry and buyer email",
+    "intake: awaiting_buyer with token, future expiry and encrypted buyer email",
     intake?.status === "awaiting_buyer" &&
       /^[a-f0-9]{48}$/.test(intake?.token ?? "") &&
       intake?.tokenExpiresAt.getTime() > Date.now() &&
-      intake?.customerEmail === "buyer@example.com" &&
+      (intake?.customerEmail ?? "").startsWith("enc:v1:") &&
+      !(intake?.customerEmail ?? "").includes("buyer@example.com") &&
       intake?.productTitle === "Engraved Camp Mug",
-    `status=${intake?.status} email=${intake?.customerEmail} expires=${intake?.tokenExpiresAt?.toISOString()}`,
+    `status=${intake?.status} emailEncrypted=${(intake?.customerEmail ?? "").startsWith("enc:v1:")} expires=${intake?.tokenExpiresAt?.toISOString()}`,
   );
 
   // --- 2. Duplicate webhook delivery is idempotent ----------------------------

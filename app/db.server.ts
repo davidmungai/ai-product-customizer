@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import "./lib/env.server";
 
 declare global {
   // eslint-disable-next-line no-var

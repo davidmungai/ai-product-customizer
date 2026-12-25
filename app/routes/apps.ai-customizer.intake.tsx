@@ -3,6 +3,8 @@ import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
 import { getShopSettings } from "../lib/settings.server";
 import { displayStatus } from "../lib/intake.server";
+import { logDataAccess } from "../lib/accesslog.server";
+import { maybeRunRetentionSweep } from "../lib/retention.server";
 import { PROXY_PREFIX } from "../lib/http.server";
 
 /**
@@ -262,6 +264,15 @@ export async function loader({ request }: LoaderFunctionArgs) {
       "Contact the store and they can send you a new link for this item.",
     );
   }
+
+  await maybeRunRetentionSweep();
+  await logDataAccess({
+    shop,
+    actor: "buyer",
+    action: "intake.view",
+    targetType: "order_intake",
+    targetId: intake.id,
+  });
 
   const settings = await getShopSettings(shop);
   const data: IntakePageData = {
