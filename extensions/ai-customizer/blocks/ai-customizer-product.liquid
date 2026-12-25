@@ -1,0 +1,66 @@
+{{ 'ai-customizer.css' | asset_url | stylesheet_tag }}
+
+<div
+  class="aic-root aic-root--product"
+  data-aic-root
+  data-aic-surface="product"
+  data-aic-proxy="/apps/ai-customizer"
+  data-aic-product-id="{{ product.id }}"
+  data-aic-product-title="{{ product.title | escape }}"
+  data-aic-variant-id="{{ product.selected_or_first_available_variant.id }}"
+  data-aic-label-override="{% if block.settings.use_app_label != true %}{{ block.settings.button_label | escape }}{% endif %}"
+  data-aic-caption="{{ block.settings.caption | escape }}"
+  style="--aic-accent: {{ block.settings.accent }}; --aic-radius: {{ block.settings.radius }}px;"
+  {{ block.shopify_attributes }}
+>
+  <button type="button" class="aic-launch" data-aic-open hidden>
+    <span class="aic-launch__icon" aria-hidden="true">✨</span>
+    <span data-aic-label>{% if block.settings.use_app_label != true %}{{ block.settings.button_label | escape }}{% else %}Customize with AI{% endif %}</span>
+  </button>
+  <p class="aic-caption" data-aic-caption-el hidden></p>
+</div>
+
+<script src="{{ 'ai-customizer.js' | asset_url }}" defer></script>
+
+{% schema %}
+{
+  "name": "AI Product Customizer",
+  "target": "section",
+  "settings": [
+    {
+      "type": "checkbox",
+      "id": "use_app_label",
+      "label": "Use the button label from the app settings",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "button_label",
+      "label": "Button label override",
+      "default": "Customize with AI"
+    },
+    {
+      "type": "text",
+      "id": "caption",
+      "label": "Caption under the button",
+      "default": "Preview your own design before you buy"
+    },
+    {
+      "type": "color",
+      "id": "accent",
+      "label": "Accent color",
+      "default": "#111827"
+    },
+    {
+      "type": "range",
+      "id": "radius",
+      "label": "Corner radius",
+      "min": 0,
+      "max": 24,
+      "step": 2,
+      "unit": "px",
+      "default": 8
+    }
+  ]
+}
+{% endschema %}

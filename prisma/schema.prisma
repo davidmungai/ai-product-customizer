@@ -1,0 +1,128 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+//
+// Local development uses SQLite (zero infra). To run on Postgres/Supabase in
+// production, change the datasource provider/url and create fresh migrations.
+// See README.md ("Production database").
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:dev.sqlite"
+}
+
+model Session {
+  id                  String    @id
+  shop                String
+  state               String
+  isOnline            Boolean   @default(false)
+  scope               String?
+  expires             DateTime?
+  accessToken         String
+  userId              BigInt?
+  firstName           String?
+  lastName            String?
+  email               String?
+  accountOwner        Boolean   @default(false)
+  locale              String?
+  collaborator        Boolean?  @default(false)
+  emailVerified       Boolean?  @default(false)
+  refreshToken        String?
+  refreshTokenExpires DateTime?
+}
+
+/// Per-shop configuration of the AI customizer.
+model ShopSettings {
+  shop            String   @id
+  enabled         Boolean  @default(true)
+  buttonLabel     String   @default("Customize with AI")
+  modalTitle      String   @default("Design it your way")
+  modalIntro      String   @default("Describe how you want this product to look. Our AI previews the design on this exact product before you add it to your cart.")
+  promptTemplate  String   @default("{{prompt}}. Keep the product's shape, materials and proportions exactly as shown in the original photo. Photorealistic e-commerce product photography, high detail.")
+  systemPrompt    String   @default("You are a product photo editor for an online store. Apply the shopper's requested changes to the product in the reference photo while preserving the product's identity, shape and framing.")
+  /// JSON array of Preset ({id, name, emoji, prompt}). Empty string = built-in defaults.
+  presets         String   @default("")
+  maxPromptLength Int      @default(280)
+  /// Max generations per visitor per hour (abuse protection).
+  hourlyLimit     Int      @default(5)
+  /// Merchant-owned cap. Effective monthly quota = min(this, plan quota).
+  monthlyQuota    Int      @default(30)
+  /// Order-intake (post-order customization) settings.
+  intakeEnabled         Boolean  @default(false)
+  intakeTag             String   @default("custom-order")
+  intakeDeadlineHours   Int      @default(72)
+  intakeHoldFulfillment Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+/// Post-order customization intake: one row per custom line item that was
+/// ordered without an approved design (any channel, including agentic).
+model OrderIntake {
+  id                 String    @id @default(cuid())
+  shop               String
+  orderId            String
+  orderName          String?
+  orderNumber        String?
+  lineItemId         String
+  variantId          String?
+  productId          String?
+  productTitle       String?
+  variantTitle       String?
+  quantity           Int       @default(1)
+  customerEmail      String?
+  /// awaiting_buyer | approved | expired | cancelled
+  status             String    @default("awaiting_buyer")
+  token              String    @unique
+  tokenExpiresAt     DateTime
+  prompt             String?
+  presetName         String?
+  generationId       String?
+  designFile         String?
+  designContentType  String?
+  fulfillmentOrderId String?
+  holdId             String?
+  approvedAt         DateTime?
+  reminderSentAt     DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@unique([shop, orderId, lineItemId])
+  @@index([shop, createdAt])
+  @@index([shop, orderId])
+}
+
+/// One AI customization request, from generation to order.
+model Generation {
+  id             String    @id @default(cuid())
+  shop           String
+  productId      String
+  variantId      String?
+  productTitle   String?
+  /// Shopper-written prompt (empty when the shopper only picked a preset).
+  prompt         String
+  presetId       String?
+  presetName     String?
+  finalPrompt    String
+  sourceImageUrl String
+  /// Stored file name inside the image storage directory.
+  imageFile      String?
+  contentType    String?
+  /// pending | done | failed
+  status         String    @default("pending")
+  error          String?
+  /// Where the design was created: product | cart | checkout
+  surface        String    @default("product")
+  ipHash         String?
+  addedToCart    Boolean   @default(false)
+  orderId        String?
+  orderName      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([shop, createdAt])
+  @@index([shop, ipHash, createdAt])
+}

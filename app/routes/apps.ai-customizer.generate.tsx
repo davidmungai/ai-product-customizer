@@ -1,0 +1,196 @@
+import type { ActionFunctionArgs } from "react-router";
+import { authenticate } from "../shopify.server";
+import prisma from "../db.server";
+import { getShopSettings } from "../lib/settings.server";
+import { composePrompt, sanitizePrompt } from "../lib/prompt.server";
+import { editProductImage, AiServiceError } from "../lib/segmind.server";
+import { saveImage } from "../lib/storage.server";
+import {
+  clientIpFromHeaders,
+  effectiveQuota,
+  getUsage,
+  hashIp,
+} from "../lib/quota.server";
+import { resolvePlan } from "../lib/billing.server";
+import { fetchProductImage, type AdminGraphql } from "../lib/product.server";
+import {
+  imageUrlFor,
+  json,
+  jsonError,
+  preflight,
+  readJsonBody,
+} from "../lib/http.server";
+
+const SURFACES = new Set(["product", "cart", "checkout", "order"]);
+
+function digitsOnly(value: unknown): string {
+  return String(value ?? "").replace(/[^0-9]/g, "").slice(0, 20);
+}
+
+/**
+ * App proxy: POST /apps/ai-customizer/generate
+ *
+ * Body (JSON, sent as application/json or text/plain to avoid CORS preflight):
+ *   { productId, variantId?, prompt?, presetId?, surface?, productTitle? }
+ *
+ * Flow: validate -> quota/rate limits -> fetch product's canonical image via
+ * Admin API -> compose prompt -> Segmind edit -> store image -> return a
+ * generationId + storefront-relative image URL.
+ */
+export async function action({ request }: ActionFunctionArgs) {
+  if (request.method === "OPTIONS") return preflight();
+  if (request.method !== "POST") {
+    return jsonError(405, "METHOD_NOT_ALLOWED", "Use POST.");
+  }
+
+  const { session, admin } = await authenticate.public.appProxy(request);
+  const shop = session?.shop;
+  if (!shop) {
+    return jsonError(401, "SHOP_NOT_FOUND", "This store is not connected to the app.");
+  }
+
+  const body = await readJsonBody(request);
+  if (!body) {
+    return jsonError(400, "INVALID_INPUT", "Request body must be valid JSON.");
+  }
+
+  const settings = await getShopSettings(shop);
+  if (!settings.enabled) {
+    return jsonError(403, "DISABLED", "AI customization is turned off for this store.");
+  }
+
+  const surface = SURFACES.has(String(body.surface)) ? String(body.surface) : "product";
+  const productId = digitsOnly(body.productId);
+  if (!productId) {
+    return jsonError(400, "INVALID_INPUT", "Missing product id.");
+  }
+  const variantId = digitsOnly(body.variantId) || null;
+
+  const shopperPrompt = sanitizePrompt(body.prompt ?? "", settings.maxPromptLength);
+  const preset =
+    typeof body.presetId === "string"
+      ? settings.presets.find((item) => item.id === body.presetId)
+      : undefined;
+  if ((!shopperPrompt || shopperPrompt.length < 2) && !preset) {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      `Describe your design in a few words (up to ${settings.maxPromptLength} characters) or pick a style.`,
+    );
+  }
+
+  // --- Quotas & rate limiting -------------------------------------------------
+  const ipHash = hashIp(clientIpFromHeaders(request.headers));
+  const { plan } = await resolvePlan({
+    admin: (admin ?? null) as AdminGraphql | null,
+    shop,
+  });
+  const quota = effectiveQuota(settings.monthlyQuota, plan);
+  const usage = await getUsage(shop, ipHash);
+  if (usage.monthCount >= quota) {
+    return jsonError(
+      429,
+      "QUOTA_REACHED",
+      "This store has reached its monthly AI design limit. Please try again next month.",
+    );
+  }
+  if (ipHash && usage.hourCount >= settings.hourlyLimit) {
+    return jsonError(
+      429,
+      "RATE_LIMITED",
+      "You've made several designs in a short time. Please wait a bit and try again.",
+    );
+  }
+
+  // --- Source image -----------------------------------------------------------
+  let product: { title: string; imageUrl: string };
+  const devImage =
+    process.env.NODE_ENV !== "production" ? process.env.AI_CUSTOMIZER_DEV_PRODUCT_IMAGE : "";
+  if (devImage) {
+    // Local development escape hatch: skips the Admin API product lookup.
+    product = {
+      title: typeof body.productTitle === "string" && body.productTitle.trim()
+        ? body.productTitle.trim().slice(0, 120)
+        : "Product",
+      imageUrl: devImage,
+    };
+  } else {
+    if (!admin) {
+      return jsonError(
+        503,
+        "NOT_INSTALLED",
+        "The app session for this store is unavailable. Please reinstall the app.",
+      );
+    }
+    try {
+      product = await fetchProductImage(admin as unknown as AdminGraphql, productId);
+    } catch (error) {
+      console.error(`[ai-customizer] product lookup failed for ${shop}/${productId}:`, error);
+      return jsonError(
+        404,
+        "PRODUCT_NOT_FOUND",
+        "We couldn't load this product's image. Please try again later.",
+      );
+    }
+  }
+
+  const finalPrompt = composePrompt({
+    template: settings.promptTemplate,
+    shopperPrompt: shopperPrompt ?? "",
+    presetPrompt: preset?.prompt ?? "",
+    productTitle: product.title,
+  });
+
+  const generation = await prisma.generation.create({
+    data: {
+      shop,
+      productId,
+      variantId,
+      productTitle: product.title,
+      prompt: shopperPrompt ?? "",
+      presetId: preset?.id ?? null,
+      presetName: preset?.name ?? null,
+      finalPrompt,
+      sourceImageUrl: product.imageUrl,
+      status: "pending",
+      surface,
+      ipHash,
+    },
+  });
+
+  try {
+    const image = await editProductImage({
+      prompt: finalPrompt,
+      systemPrompt: settings.systemPrompt,
+      imageUrls: [product.imageUrl],
+      aspectRatio: "1:1",
+    });
+    const filename = await saveImage(generation.id, image.buffer, image.contentType);
+    await prisma.generation.update({
+      where: { id: generation.id },
+      data: { status: "done", imageFile: filename, contentType: image.contentType },
+    });
+
+    return json({
+      generationId: generation.id,
+      imageUrl: imageUrlFor(generation.id),
+      prompt: shopperPrompt ?? "",
+      presetName: preset?.name ?? null,
+    });
+  } catch (error) {
+    const isAiError = error instanceof AiServiceError;
+    const code = isAiError ? error.code : "INTERNAL";
+    const message = isAiError
+      ? error.userMessage
+      : "We couldn't create that design right now. Please try again.";
+    const status = isAiError ? error.status : 502;
+    await prisma.generation
+      .update({
+        where: { id: generation.id },
+        data: { status: "failed", error: String((error as Error)?.message ?? error).slice(0, 500) },
+      })
+      .catch(() => undefined);
+    console.error(`[ai-customizer] generation ${generation.id} failed:`, error);
+    return jsonError(status, code, message);
+  }
+}

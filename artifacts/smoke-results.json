@@ -1,0 +1,83 @@
+{
+  "ranAt": "2026-12-25T17:39:08.426Z",
+  "base": "http://localhost:3100",
+  "passed": 15,
+  "failed": 0,
+  "results": [
+    {
+      "name": "config: signed request returns 200 and presets",
+      "pass": true,
+      "detail": "status=200 enabled=true presets=6"
+    },
+    {
+      "name": "config: presets do not leak prompt instructions",
+      "pass": true,
+      "detail": "{\"id\":\"studio\",\"name\":\"Studio\",\"emoji\":\"🎬\"}"
+    },
+    {
+      "name": "config: CORS header present",
+      "pass": true,
+      "detail": "ACAO=*"
+    },
+    {
+      "name": "config: unsigned request is rejected",
+      "pass": true,
+      "detail": "status=400"
+    },
+    {
+      "name": "generate: empty prompt and no preset -> 400 INVALID_INPUT",
+      "pass": true,
+      "detail": "status=400 code=INVALID_INPUT"
+    },
+    {
+      "name": "generate: live AI call returns generationId + imageUrl",
+      "pass": true,
+      "detail": "status=200 generationId=cmy39ykfw0009k57zripmluhg time=11.0s imageUrl=/apps/ai-customizer/image/cmy39ykfw0009k57zripmluhg body="
+    },
+    {
+      "name": "generate: row persisted as done with composed prompt",
+      "pass": true,
+      "detail": "status=done imageFile=cmy39ykfw0009k57zripmluhg.jpg promptChars=322"
+    },
+    {
+      "name": "image: served through proxy with image content-type",
+      "pass": true,
+      "detail": "status=200 contentType=image/jpeg bytes=107727"
+    },
+    {
+      "name": "image: unknown id -> 404",
+      "pass": true,
+      "detail": "status=404"
+    },
+    {
+      "name": "added: ping marks generation as added to cart",
+      "pass": true,
+      "detail": "status=204 addedToCart=true"
+    },
+    {
+      "name": "webhook: signed orders/create links generation to order",
+      "pass": true,
+      "detail": "status=200 orderName=#1001 orderId=gid://shopify/Order/5555555555"
+    },
+    {
+      "name": "webhook: bad HMAC is rejected",
+      "pass": true,
+      "detail": "status=401"
+    },
+    {
+      "name": "quota: monthly limit reached -> 429 QUOTA_REACHED",
+      "pass": true,
+      "detail": "status=429 code=QUOTA_REACHED"
+    },
+    {
+      "name": "rate limit: visitor over hourly limit -> 429 RATE_LIMITED",
+      "pass": true,
+      "detail": "status=429 code=RATE_LIMITED"
+    },
+    {
+      "name": "disabled: config reports enabled=false and generate -> 403 DISABLED",
+      "pass": true,
+      "detail": "configEnabled=false status=403 code=DISABLED"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+api_version = "2026-10"
+
+[[extensions]]
+name = "AI Customizer — Checkout"
+handle = "ai-customizer-checkout"
+uid = "ce3b14fa-99cc-7770-a6ce-e45a91cd5340fd1ede77"
+type = "ui_extension"
+
+[[extensions.targeting]]
+module = "./src/Checkout.tsx"
+target = "purchase.checkout.cart-line-item.render-after"
+
+[extensions.capabilities]
+# Required to call the app proxy (/apps/ai-customizer/*) from checkout.
+# Enable "Network access" for this app in the Dev Dashboard (Settings -> Access requests).
+network_access = true

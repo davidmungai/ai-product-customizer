@@ -1,0 +1,61 @@
+{{ 'ai-customizer.css' | asset_url | stylesheet_tag }}
+
+<div
+  class="aic-root aic-root--cart"
+  data-aic-root
+  data-aic-surface="cart"
+  data-aic-proxy="/apps/ai-customizer"
+  data-aic-heading="{{ block.settings.heading | escape }}"
+  data-aic-label-override="{% if block.settings.use_app_label != true %}{{ block.settings.button_label | escape }}{% endif %}"
+  style="--aic-accent: {{ block.settings.accent }}; --aic-radius: {{ block.settings.radius }}px;"
+  {{ block.shopify_attributes }}
+>
+  <h3 class="aic-cart-heading" data-aic-cart-heading hidden></h3>
+  <div class="aic-cart-list" data-aic-cart-list></div>
+  <p class="aic-cart-note" data-aic-cart-note hidden></p>
+</div>
+
+<script src="{{ 'ai-customizer.js' | asset_url }}" defer></script>
+
+{% schema %}
+{
+  "name": "AI Customizer — Cart",
+  "target": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Customize your items with AI"
+    },
+    {
+      "type": "checkbox",
+      "id": "use_app_label",
+      "label": "Use the button label from the app settings",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "button_label",
+      "label": "Button label override",
+      "default": "Customize with AI"
+    },
+    {
+      "type": "color",
+      "id": "accent",
+      "label": "Accent color",
+      "default": "#111827"
+    },
+    {
+      "type": "range",
+      "id": "radius",
+      "label": "Corner radius",
+      "min": 0,
+      "max": 24,
+      "step": 2,
+      "unit": "px",
+      "default": 8
+    }
+  ]
+}
+{% endschema %}

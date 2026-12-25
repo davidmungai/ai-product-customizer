@@ -1,0 +1,56 @@
+# Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
+
+client_id = "15efb740142fccc3d81f3b89568766c7"
+name = "AI Product Customizer"
+# Placeholder URLs required by the CLI; `shopify app dev` swaps them for the
+# tunnel on dev previews. Replace with your deployed URL + redirect URLs when
+# hosting goes live, then `shopify app deploy`.
+application_url = "https://shopify.dev/apps/default-app-home"
+embedded = true
+
+[build]
+automatically_update_urls_on_dev = true
+
+[auth]
+redirect_urls = [ "https://shopify.dev/apps/default-app-home/api/auth" ]
+
+[access_scopes]
+# read/write products: product images and titles for AI edits, plus intake eligibility.
+# read/write orders: orders/create webhook, order tags and order metafields for the intake workflow.
+# fulfillment orders: hold fulfillment until the buyer approves their custom design.
+scopes = "read_products,write_products,read_orders,write_orders,write_assigned_fulfillment_orders,write_merchant_managed_fulfillment_orders,write_app_proxy"
+
+[webhooks]
+api_version = "2026-10"
+
+  # Relative URIs resolve against `application_url`; during `shopify app dev`
+  # the CLI swaps that for the tunnel URL on the dev preview, so these register
+  # on the dev store. For production deploys use your hosted URL.
+
+  # Handled by: app/routes/webhooks.app.uninstalled.tsx
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/app/uninstalled"
+  topics = ["app/uninstalled"]
+
+  # Handled by: app/routes/webhooks.app.scopes_update.tsx
+  [[webhooks.subscriptions]]
+  topics = ["app/scopes_update"]
+  uri = "/webhooks/app/scopes_update"
+
+  # NOTE: orders/create is required by the intake flow (app/routes/webhooks.orders.create.tsx)
+  # but Shopify blocks subscriptions to protected-customer-data topics until the app's
+  # Protected customer data access is approved. The PCD development-access form is filled in
+  # (Level 1 customer data + email) but shows "Requirements not met" because of the honest
+  # No answers (retention, encryption at rest, backups, DLP, access logging, incident response).
+  # Re-enable this subscription once PCD requirements are met:
+  #
+  # [[webhooks.subscriptions]]
+  # topics = ["orders/create"]
+  # uri = "/webhooks/orders/create"
+
+[app_proxy]
+# Storefront requests to {store}/apps/ai-customizer/* are signed by Shopify and
+# forwarded to the app (widget config, generation, images, order intake pages).
+url = "/apps/ai-customizer"
+prefix = "apps"
+subpath = "ai-customizer"

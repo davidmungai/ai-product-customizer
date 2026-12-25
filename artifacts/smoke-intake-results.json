@@ -1,0 +1,73 @@
+{
+  "ranAt": "2026-12-25T17:38:53.851Z",
+  "base": "http://localhost:3100",
+  "passed": 13,
+  "failed": 0,
+  "results": [
+    {
+      "name": "webhook: creates one intake for the undesignated custom line",
+      "pass": true,
+      "detail": "status=200 intakes=1 line=501001"
+    },
+    {
+      "name": "webhook: already-designed line (_ai_gen) is excluded",
+      "pass": true,
+      "detail": "lineItems=501001"
+    },
+    {
+      "name": "intake: awaiting_buyer with token, future expiry and buyer email",
+      "pass": true,
+      "detail": "status=awaiting_buyer email=buyer@example.com expires=2026-12-28T17:38:40.308Z"
+    },
+    {
+      "name": "webhook: duplicate delivery does not create a second intake",
+      "pass": true,
+      "detail": "status=200 count=1"
+    },
+    {
+      "name": "intake page: renders HTML with product title and embedded token",
+      "pass": true,
+      "detail": "status=200 bytes=8827"
+    },
+    {
+      "name": "intake page: unknown token -> 404",
+      "pass": true,
+      "detail": "status=404"
+    },
+    {
+      "name": "generate: live design for the intake line (surface=order)",
+      "pass": true,
+      "detail": "status=200 generationId=cmy39y8oe0008k57z61gcypd8 error="
+    },
+    {
+      "name": "generate: generation recorded with surface=order",
+      "pass": true,
+      "detail": "surface=order status=done"
+    },
+    {
+      "name": "approve: intake approved with design, prompt and timestamp stored",
+      "pass": true,
+      "detail": "status=200 intakeStatus=approved designFile=cmy39y8oe0008k57z61gcypd8.jpg"
+    },
+    {
+      "name": "approve: second call is idempotent",
+      "pass": true,
+      "detail": "status=200 alreadyApproved=true"
+    },
+    {
+      "name": "intake page: shows the approved state after approval",
+      "pass": true,
+      "detail": "containsApproved=true"
+    },
+    {
+      "name": "expired: page -> 410 and approval rejected with EXPIRED",
+      "pass": true,
+      "detail": "pageStatus=410 approveStatus=410 code=EXPIRED"
+    },
+    {
+      "name": "approve: unknown generation id -> 400 INVALID_DESIGN",
+      "pass": true,
+      "detail": "status=400 code=INVALID_DESIGN"
+    }
+  ]
+}
