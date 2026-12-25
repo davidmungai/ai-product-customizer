@@ -24,7 +24,10 @@ export async function logDataAccess(entry: {
         targetId: entry.targetId ?? null,
       },
     });
-  } catch {
-    console.warn("[access-log] failed to write access record");
+  } catch (error) {
+    console.warn(
+      "[access-log] failed to write access record:",
+      error instanceof Error ? error.message.slice(0, 160) : error,
+    );
   }
 }

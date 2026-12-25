@@ -237,18 +237,21 @@ async function requestOnce(input: EditImageInput): Promise<EditImageResult> {
     );
   }
 
-  // Segmind/Gemini can finish with NO_IMAGE: the model answered in text
-  // instead of producing an image (e.g. a prompt that conflicts with the
-  // product photo). Surface it as a retryable-by-rephrasing error.
+  // Segmind/Gemini can finish without an image: NO_IMAGE (answered in text),
+  // IMAGE_RECITATION (output too close to the source photo) or a safety block.
+  // Surface all of them as a clean 422 the shopper can act on by rephrasing.
   const maybeData = (payload as { data?: { finish_reason?: string; message?: string } } | null)
     ?.data;
   if (maybeData && typeof maybeData === "object") {
     const finishReason = typeof maybeData.finish_reason === "string" ? maybeData.finish_reason : "";
-    if (/NO_IMAGE/i.test(finishReason)) {
+    if (/NO_IMAGE|RECITATION|SAFETY|PROHIBITED|BLOCKED/i.test(finishReason)) {
+      const noImage = /NO_IMAGE/i.test(finishReason);
       throw new AiServiceError(
-        "AI_NO_IMAGE",
+        noImage ? "AI_NO_IMAGE" : "AI_REJECTED",
         422,
-        "The AI couldn't create an image for that request. Try describing the change differently or pick another style.",
+        noImage
+          ? "The AI couldn't create an image for that request. Try describing the change differently or pick another style."
+          : "The AI couldn't apply that change to this photo. Try a different prompt or style.",
         finishReason + (maybeData.message ? ` - ${maybeData.message}` : ""),
       );
     }

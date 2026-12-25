@@ -326,13 +326,18 @@ export async function writeOrderMetafields(
   fields: Record<string, string>,
 ): Promise<boolean> {
   try {
-    const metafields = Object.entries(fields).map(([key, value]) => ({
-      ownerId: orderGid,
-      namespace: METAFIELD_NAMESPACE,
-      key,
-      type: "single_line_text_field",
-      value: String(value ?? "").slice(0, 2000),
-    }));
+    // single_line_text_field rejects blank values — skip empty fields instead
+    // of failing the whole metafieldsSet batch (e.g. `preset` when none was used).
+    const metafields = Object.entries(fields)
+      .filter(([, value]) => String(value ?? "").trim() !== "")
+      .map(([key, value]) => ({
+        ownerId: orderGid,
+        namespace: METAFIELD_NAMESPACE,
+        key,
+        type: "single_line_text_field",
+        value: String(value ?? "").slice(0, 2000),
+      }));
+    if (!metafields.length) return true;
     const data = await gql(
       admin,
       `#graphql
