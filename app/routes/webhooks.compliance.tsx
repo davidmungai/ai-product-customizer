@@ -37,7 +37,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     return new Response();
   }
 
-  if (topic === "customers/redact") {
+  if (normalized === "customers/redact") {
     const data = payload as { orders_to_redact?: Array<number | string> };
     const orderIds = (data.orders_to_redact ?? []).map((id) => `gid://shopify/Order/${id}`);
     if (orderIds.length) {
@@ -71,7 +71,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     return new Response();
   }
 
-  if (topic === "shop/redact") {
+  if (normalized === "shop/redact") {
     try {
       await purgeShopData(shop);
     } catch (error) {
