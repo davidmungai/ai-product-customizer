@@ -17,10 +17,16 @@ query CartTransformRunInput {
             fee: metafield(namespace: "$app", key: "fee_cents") {
               jsonValue
             }
+            feeTable: metafield(namespace: "$app", key: "fee_table") {
+              jsonValue
+            }
           }
         }
       }
       aiDesign: attribute(key: "AI Design") {
+        value
+      }
+      aiOpts: attribute(key: "_ai_opts") {
         value
       }
     }

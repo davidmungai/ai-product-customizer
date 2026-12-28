@@ -15,6 +15,12 @@ import { resolvePlan } from "../lib/billing.server";
 import { fetchProductImage, type AdminGraphql } from "../lib/product.server";
 import { effectiveProductConfig, getProductRule } from "../lib/productrule.server";
 import {
+  customizationPrompt,
+  listCustomizations,
+  optsAttribute,
+  resolveSelection,
+} from "../lib/customizations.server";
+import {
   imageUrlFor,
   json,
   jsonError,
@@ -74,6 +80,19 @@ export async function action({ request }: ActionFunctionArgs) {
     return jsonError(403, "DISABLED", "AI customization is turned off for this product.");
   }
 
+  // Product customizations (color, size, engraving…) — validated and priced
+  // from the stored definitions, never from client-supplied amounts.
+  const customizationDefs = await listCustomizations(shop, productId);
+  const selection = resolveSelection(customizationDefs, body.customizations);
+  if (!selection.ok) {
+    return jsonError(
+      422,
+      "INVALID_CUSTOMIZATION",
+      selection.errors[0] ?? "Please check your customization choices.",
+    );
+  }
+  const customizations = selection.items;
+
   let shopperPrompt = sanitizePrompt(body.prompt ?? "", cfg.maxPromptLength);
   if (!cfg.allowFreeform) {
     // Free-text is off for this product: only preset styles can be used.
@@ -86,7 +105,7 @@ export async function action({ request }: ActionFunctionArgs) {
   if (requestedPresetId && !preset) {
     return jsonError(422, "INVALID_PRESET", "That style isn't available for this product.");
   }
-  if ((!shopperPrompt || shopperPrompt.length < 2) && !preset) {
+  if ((!shopperPrompt || shopperPrompt.length < 2) && !preset && customizations.length === 0) {
     return jsonError(
       400,
       "INVALID_INPUT",
@@ -151,9 +170,13 @@ export async function action({ request }: ActionFunctionArgs) {
     }
   }
 
+  // The shopper's customization choices are part of what the AI is asked to do.
+  const customLine = customizationPrompt(customizations);
+  const combinedPrompt = [customLine, shopperPrompt].filter(Boolean).join(". ");
+
   const finalPrompt = composePrompt({
     template: settings.promptTemplate,
-    shopperPrompt: shopperPrompt ?? "",
+    shopperPrompt: combinedPrompt,
     presetPrompt: preset?.prompt ?? "",
     productTitle: product.title,
   });
@@ -172,6 +195,8 @@ export async function action({ request }: ActionFunctionArgs) {
       status: "pending",
       surface,
       ipHash,
+      customizations: customizations.length ? JSON.stringify(customizations) : null,
+      totalFeeCents: selection.totalFeeCents,
     },
   });
 
@@ -194,6 +219,15 @@ export async function action({ request }: ActionFunctionArgs) {
       prompt: shopperPrompt ?? "",
       presetName: preset?.name ?? null,
       surchargeCents: cfg.surchargeCents,
+      customizations: customizations.map((item) => ({
+        customizationId: item.customizationId,
+        type: item.type,
+        description: item.description,
+        value: item.value,
+        feeCents: item.feeCents,
+      })),
+      totalFeeCents: selection.totalFeeCents,
+      optsAttribute: optsAttribute(customizations),
     });
   } catch (error) {
     const isAiError = error instanceof AiServiceError;

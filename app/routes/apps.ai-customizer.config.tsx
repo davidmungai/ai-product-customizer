@@ -8,6 +8,7 @@ import {
   normalizeProductId,
 } from "../lib/productrule.server";
 import type { AdminGraphql } from "../lib/product.server";
+import { listCustomizations } from "../lib/customizations.server";
 
 /**
  * App proxy: GET /apps/ai-customizer/config[?productId=123]
@@ -50,8 +51,14 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const rule = productId ? await getProductRule(shop, productId) : null;
   const cfg = effectiveProductConfig(settings, rule);
 
+  // Product customizations (color, size, engraving…) with their fees.
+  const customizations = productId ? await listCustomizations(shop, productId) : [];
+  const hasOptionFees = customizations.some((c) => c.feeCents > 0);
+
   const currency =
-    cfg.surchargeCents > 0 ? await shopCurrency(shop, admin as unknown as AdminGraphql | null) : null;
+    cfg.surchargeCents > 0 || hasOptionFees
+      ? await shopCurrency(shop, admin as unknown as AdminGraphql | null)
+      : null;
 
   return json({
     enabled: cfg.enabled,
@@ -65,6 +72,15 @@ export async function loader({ request }: LoaderFunctionArgs) {
       id: preset.id,
       name: preset.name,
       emoji: preset.emoji,
+    })),
+    customizations: customizations.map((c) => ({
+      id: c.id,
+      type: c.type,
+      description: c.description,
+      required: c.required,
+      feeCents: c.feeCents,
+      inputMode: c.inputMode,
+      choices: c.choices,
     })),
   });
 }

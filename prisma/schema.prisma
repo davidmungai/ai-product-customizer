@@ -121,6 +121,10 @@ model Generation {
   surface        String    @default("product")
   ipHash         String?
   addedToCart    Boolean   @default(false)
+  /// JSON: chosen customizations [{optionId, choiceId?, text?, label, value, feeCents}]
+  customizations String?
+  /// Total per-unit fee for the chosen customizations, shop currency minor units.
+  totalFeeCents  Int       @default(0)
   orderId        String?
   orderName      String?
   createdAt      DateTime  @default(now())
@@ -162,4 +166,29 @@ model ProductRule {
 
   @@unique([shop, productId])
   @@index([shop])
+}
+
+/// Per-product customization a shopper specifies (color, size, engraving…).
+/// The merchant defines its type, description and optional per-unit fee; the
+/// shopper supplies the value, and all of it goes into the AI prompt.
+model CustomizationOption {
+  id          String   @id @default(cuid())
+  shop        String
+  productId   String
+  /// Customization type — e.g. "Color", "Size", "Engraving".
+  type        String
+  /// What this customization is (shown to the shopper, sent to the AI prompt).
+  description String
+  required    Boolean  @default(false)
+  /// Per-unit fee in shop currency minor units when the shopper fills it in (0 = free).
+  feeCents    Int      @default(0)
+  /// "free" — the shopper types the value; "options" — the shopper picks one of `choices`.
+  inputMode   String   @default("free")
+  /// JSON array of choice labels for inputMode "options", e.g. ["Red","Green","Blue"].
+  choices     String   @default("[]")
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([shop, productId])
 }

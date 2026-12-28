@@ -13,14 +13,24 @@ import {
   validateProductRulePayload,
   type ProductRuleData,
 } from "../lib/productrule.server";
-import { disableFees, enableFees, syncFeeMetafield } from "../lib/fees.server";
+import { disableFees, enableFees, syncFeeMetafield, syncOptionFeeTable } from "../lib/fees.server";
 import type { AdminGraphql } from "../lib/product.server";
+import {
+  countCustomizations,
+  createCustomization,
+  deleteCustomization,
+  listAllCustomizations,
+  updateCustomization,
+  validateCustomizationInput,
+  type CustomizationData,
+} from "../lib/customizations.server";
 
 interface AdminProduct {
   id: string;
   title: string;
   image: string | null;
   rule: ProductRuleData;
+  customizations: CustomizationData[];
 }
 
 interface PresetOption {
@@ -35,6 +45,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
   const settings = await getShopSettings(shop);
   const rules = await listProductRules(shop);
+  const customizationsByProduct = await listAllCustomizations(shop);
 
   let products: AdminProduct[] = [];
   let currency = "USD";
@@ -72,6 +83,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
         title: node.title,
         image: node.featuredMedia?.preview?.image?.url ?? null,
         rule: ruleToData(rules.get(id) ?? null),
+        customizations: customizationsByProduct.get(id) ?? [],
       };
     });
   } catch (error) {
@@ -121,6 +133,39 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     await saveProductRule(shop, productId, validated.data);
     // The cart transform function reads the fee from this product metafield.
     await syncFeeMetafield(admin as unknown as AdminGraphql, productId, validated.data.enabled ? validated.data.surchargeCents : 0);
+    return { ok: true, error: "" };
+  }
+
+  if (intent === "saveCustomization") {
+    const productId = normalizeProductId(form.get("productId"));
+    if (!productId) return { ok: false, error: "Missing product." };
+    let raw: unknown = null;
+    try {
+      raw = JSON.parse(String(form.get("payload") ?? ""));
+    } catch {
+      return { ok: false, error: "Invalid customization payload." };
+    }
+    const validated = validateCustomizationInput(raw);
+    if (!validated.ok) return { ok: false, error: validated.errors[0] ?? "Invalid customization." };
+
+    const customizationId = String(form.get("customizationId") ?? "");
+    if (customizationId) {
+      const updated = await updateCustomization(shop, customizationId, validated.data);
+      if (!updated) return { ok: false, error: "Customization not found." };
+    } else {
+      const count = await countCustomizations(shop, productId);
+      if (count >= 12) return { ok: false, error: "You can add up to 12 customizations per product." };
+      await createCustomization(shop, productId, validated.data);
+    }
+    await syncOptionFeeTable(admin as unknown as AdminGraphql, shop, productId);
+    return { ok: true, error: "" };
+  }
+
+  if (intent === "deleteCustomization") {
+    const productId = normalizeProductId(form.get("productId"));
+    const customizationId = String(form.get("customizationId") ?? "");
+    await deleteCustomization(shop, customizationId);
+    await syncOptionFeeTable(admin as unknown as AdminGraphql, shop, productId);
     return { ok: true, error: "" };
   }
 
@@ -265,8 +310,237 @@ function ProductRuleCard({
             Reset to shop defaults
           </s-button>
         </s-stack>
+
+        <CustomizationEditor
+          productId={product.id}
+          customizations={product.customizations}
+          currency={currency}
+        />
       </s-stack>
     </s-box>
+  );
+}
+
+interface CustomizationForm {
+  id: string | null;
+  type: string;
+  description: string;
+  fee: string;
+  required: boolean;
+  inputMode: "free" | "options";
+  choices: string[];
+}
+
+const EMPTY_CUSTOMIZATION: CustomizationForm = {
+  id: null,
+  type: "",
+  description: "",
+  fee: "",
+  required: false,
+  inputMode: "free",
+  choices: [],
+};
+
+function CustomizationEditor({
+  productId,
+  customizations,
+  currency,
+}: {
+  productId: string;
+  customizations: CustomizationData[];
+  currency: string;
+}) {
+  const fetcher = useFetcher<typeof action>();
+  const shopify = useAppBridge();
+  const [editing, setEditing] = useState<string | "new" | null>(null);
+  const [form, setForm] = useState<CustomizationForm>(EMPTY_CUSTOMIZATION);
+  const saving = fetcher.state !== "idle";
+
+  useEffect(() => {
+    if (fetcher.state === "idle" && fetcher.data?.ok) {
+      shopify.toast.show("Customizations saved");
+      setEditing(null);
+    }
+  }, [fetcher.state, fetcher.data, shopify]);
+
+  const startNew = () => {
+    setForm(EMPTY_CUSTOMIZATION);
+    setEditing("new");
+  };
+
+  const startEdit = (c: CustomizationData) => {
+    setForm({
+      id: c.id,
+      type: c.type,
+      description: c.description,
+      fee: c.feeCents > 0 ? (c.feeCents / 100).toFixed(2) : "",
+      required: c.required,
+      inputMode: c.inputMode,
+      choices: c.choices.length ? [...c.choices] : [],
+    });
+    setEditing(c.id);
+  };
+
+  const submit = () => {
+    fetcher.submit(
+      {
+        intent: "saveCustomization",
+        productId,
+        customizationId: form.id ?? "",
+        payload: JSON.stringify({
+          type: form.type,
+          description: form.description,
+          required: form.required,
+          feeCents: Math.round((Number(form.fee) || 0) * 100),
+          inputMode: form.inputMode,
+          choices: form.choices,
+        }),
+      },
+      { method: "POST" },
+    );
+  };
+
+  const editor = (
+    <s-box padding="base" borderWidth="base" borderRadius="base">
+      <s-stack direction="block" gap="base">
+        <s-text-field
+          label="Type — e.g. Color, Size, Engraving"
+          value={form.type}
+          maxLength={30}
+          onChange={(event) => setForm((f) => ({ ...f, type: event.currentTarget.value ?? "" }))}
+        />
+        <s-text-field
+          label="Description — what this customization is"
+          value={form.description}
+          maxLength={200}
+          details="Shown to the shopper and sent to the AI model together with their choice."
+          onChange={(event) => setForm((f) => ({ ...f, description: event.currentTarget.value ?? "" }))}
+        />
+        <s-select
+          label="How does the shopper choose?"
+          value={form.inputMode}
+          onChange={(event) =>
+            setForm((f) => ({
+              ...f,
+              inputMode: event.currentTarget.value === "options" ? "options" : "free",
+            }))
+          }
+        >
+          <s-option value="free">Free form — the shopper types the value</s-option>
+          <s-option value="options">Defined options — the shopper picks one</s-option>
+        </s-select>
+        {form.inputMode === "options" ? (
+          <s-stack direction="block" gap="base">
+            <s-paragraph>Options the shopper can pick from:</s-paragraph>
+            {form.choices.map((choice, i) => (
+              <s-stack key={i} direction="inline" gap="base" alignItems="center">
+                <s-text-field
+                  label={`Option ${i + 1}`}
+                  value={choice}
+                  maxLength={30}
+                  onChange={(event) =>
+                    setForm((f) => ({
+                      ...f,
+                      choices: f.choices.map((c, j) => (j === i ? (event.currentTarget.value ?? "") : c)),
+                    }))
+                  }
+                />
+                <s-button
+                  variant="tertiary"
+                  onClick={() =>
+                    setForm((f) => ({ ...f, choices: f.choices.filter((_, j) => j !== i) }))
+                  }
+                >
+                  Remove
+                </s-button>
+              </s-stack>
+            ))}
+            <s-button
+              variant="tertiary"
+              onClick={() => setForm((f) => ({ ...f, choices: [...f.choices, ""] }))}
+            >
+              Add option
+            </s-button>
+          </s-stack>
+        ) : null}
+        <s-text-field
+          label={`Fee per item (${currency})`}
+          value={form.fee}
+          placeholder="0.00"
+          details="Leave empty or 0 for free."
+          onChange={(event) => setForm((f) => ({ ...f, fee: event.currentTarget.value ?? "" }))}
+        />
+        <s-switch
+          label="Required — the shopper must fill this in"
+          checked={form.required}
+          onChange={(event) => setForm((f) => ({ ...f, required: Boolean(event.currentTarget.checked) }))}
+        />
+        <s-stack direction="inline" gap="base">
+          <s-button onClick={submit} {...(saving ? { loading: true } : {})}>
+            Save customization
+          </s-button>
+          <s-button variant="tertiary" onClick={() => setEditing(null)}>
+            Cancel
+          </s-button>
+        </s-stack>
+      </s-stack>
+    </s-box>
+  );
+
+  return (
+    <s-stack direction="block" gap="base">
+      <s-divider />
+      <s-heading>Customizations</s-heading>
+      <s-paragraph>
+        What shoppers can personalize on this product — e.g. Color, Size or Engraving. Each
+        customization has a description (sent to the AI model with the shopper's choice) and an
+        optional fee per item.
+      </s-paragraph>
+
+      {fetcher.data && fetcher.data.ok === false && fetcher.data.error ? (
+        <s-banner tone="critical" heading="Couldn't save customization">
+          <s-paragraph>{fetcher.data.error}</s-paragraph>
+        </s-banner>
+      ) : null}
+
+      {customizations.length === 0 && editing === null ? (
+        <s-paragraph>No customizations yet for this product.</s-paragraph>
+      ) : null}
+
+      {customizations.map((c) =>
+        editing === c.id ? (
+          <div key={c.id}>{editor}</div>
+        ) : (
+          <s-stack key={c.id} direction="inline" gap="base" alignItems="center">
+            <s-text type="strong">{c.type}</s-text>
+            <s-text>{c.description}</s-text>
+            <s-text>
+              {c.inputMode === "options" ? `Options: ${c.choices.join(", ")}` : "Free form"}
+              {" · "}
+              {c.feeCents > 0 ? `${(c.feeCents / 100).toFixed(2)} ${currency} fee` : "Free"}
+              {c.required ? " · required" : ""}
+            </s-text>
+            <s-button variant="tertiary" onClick={() => startEdit(c)}>
+              Edit
+            </s-button>
+            <s-button
+              variant="tertiary"
+              onClick={() =>
+                fetcher.submit(
+                  { intent: "deleteCustomization", productId, customizationId: c.id },
+                  { method: "POST" },
+                )
+              }
+            >
+              Delete
+            </s-button>
+          </s-stack>
+        ),
+      )}
+
+      {editing === "new" ? editor : null}
+      {editing === null ? <s-button onClick={startNew}>Add customization</s-button> : null}
+    </s-stack>
   );
 }
 

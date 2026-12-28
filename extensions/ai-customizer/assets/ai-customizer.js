@@ -117,6 +117,12 @@
     props["AI Design"] = label;
     props["AI Preview"] = absoluteUrl(result.imageUrl);
     props["_ai_gen"] = result.generationId;
+    if (result && result.optsAttribute) props["_ai_opts"] = result.optsAttribute;
+    if (result && result.customizations && result.customizations.length) {
+      result.customizations.forEach(function (c) {
+        if (c && c.type) props[String(c.type).slice(0, 40)] = String(c.value || "").slice(0, 80);
+      });
+    }
     return props;
   }
 
@@ -166,6 +172,8 @@
     // Form view
     var formView = el("div", "aic-view aic-view--form");
     var introEl = el("p", "aic-modal__intro");
+    var customizationsWrap = el("div", "aic-customizations");
+    customizationsWrap.setAttribute("hidden", "");
     var presetsLabel = el("div", "aic-label", "Pick a style");
     var presetsWrap = el("div", "aic-presets");
     presetsWrap.setAttribute("role", "group");
@@ -196,6 +204,7 @@
     generateBtn.textContent = "✨ Generate design";
 
     formView.appendChild(introEl);
+    formView.appendChild(customizationsWrap);
     formView.appendChild(presetsLabel);
     formView.appendChild(presetsWrap);
     formView.appendChild(promptLabel);
@@ -248,6 +257,8 @@
       closeBtn: closeBtn,
       formView: formView,
       introEl: introEl,
+      customizationsWrap: customizationsWrap,
+      customInputs: {},
       presetsWrap: presetsWrap,
       promptLabel: promptLabel,
       metaRow: metaRow,
@@ -335,6 +346,112 @@
     target.setAttribute("hidden", "");
   }
 
+  function updateFeeDisplay(ctrl) {
+    if (!state) return;
+    var cents =
+      state.config && state.config.surcharge && state.config.surcharge.cents
+        ? Number(state.config.surcharge.cents)
+        : 0;
+    var defs = (state.config && state.config.customizations) || [];
+    defs.forEach(function (def) {
+      var input = ctrl.customInputs ? ctrl.customInputs[def.id] : null;
+      var v = input
+        ? input.value
+          ? String(input.value).trim()
+          : ""
+        : String((state.customValues && state.customValues[def.id]) || "").trim();
+      if (v && Number(def.feeCents) > 0) cents += Number(def.feeCents);
+    });
+    if (cents > 0) {
+      var currency = state.config.surcharge ? state.config.surcharge.currency : null;
+      ctrl.feeEl.textContent = "Customization fee: " + formatMoney(cents, currency) + " per item";
+      ctrl.feeEl.removeAttribute("hidden");
+    } else {
+      ctrl.feeEl.setAttribute("hidden", "");
+    }
+  }
+
+  function renderCustomizations(config, ctrl) {
+    var wrap = ctrl.customizationsWrap;
+    wrap.innerHTML = "";
+    ctrl.customInputs = {};
+    var defs = (config && config.customizations) || [];
+    if (!defs.length) {
+      wrap.setAttribute("hidden", "");
+      return;
+    }
+    wrap.removeAttribute("hidden");
+    wrap.appendChild(el("div", "aic-label", "Customize this product"));
+    defs.forEach(function (def) {
+      var block = el("div", "aic-customization");
+      var lab = el("label", "aic-customization__label");
+      lab.setAttribute("for", "aic-cust-" + def.id);
+      lab.textContent = def.type + (def.required ? " *" : "");
+      if (Number(def.feeCents) > 0) {
+        lab.appendChild(
+          el(
+            "span",
+            "aic-customization__fee",
+            " +" + formatMoney(def.feeCents, config.surcharge ? config.surcharge.currency : null),
+          ),
+        );
+      }
+      var desc = el("div", "aic-customization__desc", def.description || "");
+
+      // Defined options: the shopper picks one of the merchant's choices (chips),
+      // no free-text input.
+      if (def.inputMode === "options" && def.choices && def.choices.length) {
+        var chipsWrap = el("div", "aic-presets");
+        chipsWrap.setAttribute("role", "group");
+        chipsWrap.setAttribute("aria-label", def.type);
+        def.choices.forEach(function (choice) {
+          var chip = el("button", "aic-chip", choice);
+          chip.type = "button";
+          chip.setAttribute("data-aic-choice", choice);
+          chip.setAttribute("aria-pressed", "false");
+          chip.addEventListener("click", function () {
+            var current = (state.customValues && state.customValues[def.id]) || "";
+            var next = current === choice ? "" : choice;
+            state.customValues[def.id] = next;
+            var siblings = chipsWrap.querySelectorAll(".aic-chip");
+            for (var k = 0; k < siblings.length; k++) {
+              siblings[k].setAttribute(
+                "aria-pressed",
+                siblings[k].getAttribute("data-aic-choice") === next ? "true" : "false",
+              );
+            }
+            clearError(ctrl.errorEl);
+            updateFeeDisplay(ctrl);
+          });
+          chipsWrap.appendChild(chip);
+        });
+        block.appendChild(lab);
+        block.appendChild(desc);
+        block.appendChild(chipsWrap);
+        wrap.appendChild(block);
+        return;
+      }
+
+      var input = el("input", "aic-input");
+      input.type = "text";
+      input.id = "aic-cust-" + def.id;
+      input.maxLength = 80;
+      input.autocomplete = "off";
+      input.placeholder = def.description || def.type;
+      input.value = "";
+      input.addEventListener("input", function () {
+        if (state) state.customValues[def.id] = input.value;
+        clearError(ctrl.errorEl);
+        updateFeeDisplay(ctrl);
+      });
+      block.appendChild(lab);
+      block.appendChild(desc);
+      block.appendChild(input);
+      wrap.appendChild(block);
+      ctrl.customInputs[def.id] = input;
+    });
+  }
+
   function renderPresets(config, ctrl) {
     ctrl.presetsWrap.innerHTML = "";
     (config.presets || []).forEach(function (preset) {
@@ -399,6 +516,7 @@
       config: config,
       ctx: ctx,
       selectedPresetId: null,
+      customValues: {},
       generating: false,
       result: null,
     };
@@ -412,16 +530,10 @@
     ctrl.textarea.style.display = allowFreeform ? "" : "none";
     ctrl.promptLabel.style.display = allowFreeform ? "" : "none";
     ctrl.metaRow.style.display = allowFreeform ? "" : "none";
-    var feeCents = config.surcharge && config.surcharge.cents ? Number(config.surcharge.cents) : 0;
-    if (feeCents > 0) {
-      ctrl.feeEl.textContent =
-        "AI customization fee: " + formatMoney(feeCents, config.surcharge.currency) + " per item";
-      ctrl.feeEl.removeAttribute("hidden");
-    } else {
-      ctrl.feeEl.setAttribute("hidden", "");
-    }
+    updateFeeDisplay(ctrl);
     ctrl.errorEl.setAttribute("hidden", "");
     ctrl.resultError.setAttribute("hidden", "");
+    renderCustomizations(config, ctrl);
     renderPresets(config, ctrl);
     resetToForm(ctrl);
     updateCounter(ctrl);
@@ -453,6 +565,15 @@
     clearError(ctrl.resultError);
     ctrl.resultImg.src = result.imageUrl;
     var caption = [];
+    if (result.customizations && result.customizations.length) {
+      caption.push(
+        result.customizations
+          .map(function (c) {
+            return c.type + ": " + c.value;
+          })
+          .join(", "),
+      );
+    }
     if (result.presetName) caption.push(result.presetName);
     if (result.prompt) caption.push(result.prompt);
     ctrl.resultCaption.textContent = caption.join(" · ") || "Your custom design";
@@ -468,12 +589,31 @@
     var ctrl = modal;
     var freeformOn = !state.config || state.config.allowFreeform !== false;
     var prompt = freeformOn ? ctrl.textarea.value.trim() : "";
-    if (!prompt && !state.selectedPresetId) {
+
+    var customizations = [];
+    var custDefs = (state.config && state.config.customizations) || [];
+    for (var ci = 0; ci < custDefs.length; ci++) {
+      var def = custDefs[ci];
+      var custInput = ctrl.customInputs ? ctrl.customInputs[def.id] : null;
+      var custValue = custInput
+        ? custInput.value
+          ? String(custInput.value).replace(/\s+/g, " ").trim()
+          : ""
+        : String((state.customValues && state.customValues[def.id]) || "").trim();
+      if (def.required && !custValue) {
+        showError(ctrl.errorEl, def.type + " is required.");
+        if (custInput) custInput.focus();
+        return;
+      }
+      if (custValue) customizations.push({ customizationId: def.id, value: custValue.slice(0, 80) });
+    }
+
+    if (!prompt && !state.selectedPresetId && customizations.length === 0) {
       showError(
         ctrl.errorEl,
         freeformOn
-          ? "Describe your design in a few words or pick a style."
-          : "Pick one of the styles to continue.",
+          ? "Fill in a customization, describe your design in a few words or pick a style."
+          : "Fill in a customization or pick one of the styles to continue.",
       );
       if (freeformOn) ctrl.textarea.focus();
       return;
@@ -491,6 +631,7 @@
         variantId: state.ctx.variantId,
         prompt: prompt,
         presetId: state.selectedPresetId || undefined,
+        customizations: customizations,
         surface: state.ctx.surface,
         productTitle: state.ctx.productTitle,
       }),

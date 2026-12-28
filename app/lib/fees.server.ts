@@ -1,5 +1,6 @@
 import prisma from "../db.server";
 import type { AdminGraphql } from "./product.server";
+import { feeTable, listCustomizations } from "./customizations.server";
 
 /**
  * Customization fees at checkout.
@@ -112,6 +113,57 @@ export async function syncFeeMetafield(
   } catch (error) {
     console.warn(
       "[fees] product fee metafield sync failed:",
+      error instanceof Error ? error.message.slice(0, 160) : error,
+    );
+  }
+}
+
+/**
+ * Keep the per-option fee table in sync on the product metafield `$app.fee_table`
+ * (JSON): `{ [optionId]: cents, ["optionId.choiceId"]: cents }`. The cart
+ * transform function prices each chosen option from this table.
+ */
+export async function syncOptionFeeTable(
+  admin: AdminGraphql,
+  shop: string,
+  productId: string,
+): Promise<void> {
+  const productGid = productId.startsWith("gid://") ? productId : `gid://shopify/Product/${productId}`;
+  try {
+    const customizations = await listCustomizations(shop, productId);
+    const table = feeTable(customizations);
+    const response = await admin.graphql(
+      `#graphql
+          mutation AiCustomizerSetFeeTable($metafields: [MetafieldsSetInput!]!) {
+        metafieldsSet(metafields: $metafields) { userErrors { field message } }
+      }`,
+      {
+        variables: {
+          metafields: [
+            {
+              ownerId: productGid,
+              namespace: "$app",
+              key: "fee_table",
+              type: "json",
+              value: JSON.stringify(table),
+            },
+          ],
+        },
+      },
+    );
+    const payload = (await response.json()) as {
+      data?: { metafieldsSet?: { userErrors?: Array<{ field?: string[]; message?: string }> } };
+      errors?: Array<{ message?: string }>;
+    };
+    if (payload.data?.metafieldsSet?.userErrors?.length) {
+      console.warn("[fees] fee table sync userErrors:", JSON.stringify(payload.data.metafieldsSet.userErrors).slice(0, 300));
+    }
+    if (payload.errors?.length) {
+      console.warn("[fees] fee table sync graphql errors:", JSON.stringify(payload.errors).slice(0, 300));
+    }
+  } catch (error) {
+    console.warn(
+      "[fees] fee table sync failed:",
       error instanceof Error ? error.message.slice(0, 160) : error,
     );
   }
