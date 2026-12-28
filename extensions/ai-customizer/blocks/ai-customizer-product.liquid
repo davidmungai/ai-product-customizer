@@ -1,5 +1,10 @@
 {{ 'ai-customizer.css' | asset_url | stylesheet_tag }}
 
+{%- comment -%}
+  The customizer edits the product's own image. Without one there is nothing to
+  edit, so don't offer the button — show a message instead.
+{%- endcomment -%}
+{% if product.featured_image %}
 <div
   class="aic-root aic-root--product"
   data-aic-root
@@ -21,6 +26,9 @@
 </div>
 
 <script src="{{ 'ai-customizer.js' | asset_url }}" defer></script>
+{% else %}
+<p class="aic-unavailable">We can't customize this product at this time.</p>
+{% endif %}
 
 {% schema %}
 {

@@ -12,7 +12,7 @@ import {
   hashIp,
 } from "../lib/quota.server";
 import { resolvePlan } from "../lib/billing.server";
-import { fetchProductImage, type AdminGraphql } from "../lib/product.server";
+import { fetchProductImage, ProductSourceError, type AdminGraphql } from "../lib/product.server";
 import { effectiveProductConfig, getProductRule } from "../lib/productrule.server";
 import {
   customizationPrompt,
@@ -139,35 +139,33 @@ export async function action({ request }: ActionFunctionArgs) {
   }
 
   // --- Source image -----------------------------------------------------------
+  // Always use the product's real image from the Admin API (never a browser-supplied
+  // URL, and never a placeholder). If the product has no image there is nothing to
+  // edit — stop and tell the shopper we can't customize it right now.
   let product: { title: string; imageUrl: string };
-  const devImage =
-    process.env.NODE_ENV !== "production" ? process.env.AI_CUSTOMIZER_DEV_PRODUCT_IMAGE : "";
-  if (devImage) {
-    // Local development escape hatch: skips the Admin API product lookup.
-    product = {
-      title: typeof body.productTitle === "string" && body.productTitle.trim()
-        ? body.productTitle.trim().slice(0, 120)
-        : "Product",
-      imageUrl: devImage,
-    };
-  } else {
-    if (!admin) {
+  if (!admin) {
+    return jsonError(
+      503,
+      "NOT_INSTALLED",
+      "The app session for this store is unavailable. Please reinstall the app.",
+    );
+  }
+  try {
+    product = await fetchProductImage(admin as unknown as AdminGraphql, productId);
+  } catch (error) {
+    if (error instanceof ProductSourceError && error.code === "PRODUCT_NO_IMAGE") {
       return jsonError(
-        503,
-        "NOT_INSTALLED",
-        "The app session for this store is unavailable. Please reinstall the app.",
+        422,
+        "PRODUCT_NO_IMAGE",
+        "We can't customize this product at this time because it has no image yet.",
       );
     }
-    try {
-      product = await fetchProductImage(admin as unknown as AdminGraphql, productId);
-    } catch (error) {
-      console.error(`[ai-customizer] product lookup failed for ${shop}/${productId}:`, error);
-      return jsonError(
-        404,
-        "PRODUCT_NOT_FOUND",
-        "We couldn't load this product's image. Please try again later.",
-      );
-    }
+    console.error(`[ai-customizer] product lookup failed for ${shop}/${productId}:`, error);
+    return jsonError(
+      404,
+      "PRODUCT_NOT_FOUND",
+      "We can't customize this product at this time. Please try again later.",
+    );
   }
 
   // The shopper's customization choices are part of what the AI is asked to do.

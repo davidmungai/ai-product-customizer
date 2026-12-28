@@ -9,6 +9,15 @@ export interface ProductSource {
   imageUrl: string;
 }
 
+export class ProductSourceError extends Error {
+  code: "PRODUCT_NOT_FOUND" | "PRODUCT_NO_IMAGE";
+  constructor(code: "PRODUCT_NOT_FOUND" | "PRODUCT_NO_IMAGE", message: string) {
+    super(message);
+    this.name = "ProductSourceError";
+    this.code = code;
+  }
+}
+
 /**
  * Fetch the product's canonical image (never trust an image URL sent by the
  * shopper's browser: it would let anyone make the AI edit arbitrary images on
@@ -44,9 +53,12 @@ export async function fetchProductImage(
     };
   };
   const product = payload.data?.product;
-  const imageUrl = product?.featuredMedia?.preview?.image?.url;
-  if (!product || !imageUrl) {
-    throw new Error("Product not found or has no image");
+  if (!product) {
+    throw new ProductSourceError("PRODUCT_NOT_FOUND", "Product not found");
+  }
+  const imageUrl = product.featuredMedia?.preview?.image?.url;
+  if (!imageUrl) {
+    throw new ProductSourceError("PRODUCT_NO_IMAGE", "Product has no image");
   }
   return { title: product.title || "Product", imageUrl };
 }

@@ -260,18 +260,30 @@ async function requestOnce(input: EditImageInput): Promise<EditImageResult> {
   return parseJsonResponse(payload);
 }
 
-/** Edit a product photo with the shopper's requested changes. Retries once on transient upstream failures. */
+/**
+ * Edit a product photo with the shopper's requested changes.
+ *
+ * Retries transient upstream failures (timeout / busy) and `AI_NO_IMAGE`:
+ * the model intermittently finishes without an image even for ordinary
+ * prompts, and a straight re-run usually succeeds.
+ */
 export async function editProductImage(input: EditImageInput): Promise<EditImageResult> {
-  try {
-    return await requestOnce(input);
-  } catch (error) {
-    const retryable =
-      error instanceof AiServiceError &&
-      ((error as AiServiceError & { retryable?: boolean }).retryable ||
-        error.code === "AI_TIMEOUT" ||
-        error.code === "AI_BUSY");
-    if (!retryable) throw error;
-    await new Promise((resolve) => setTimeout(resolve, 1200));
-    return requestOnce(input);
+  const maxAttempts = 3;
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await requestOnce(input);
+    } catch (error) {
+      lastError = error;
+      const retryable =
+        error instanceof AiServiceError &&
+        ((error as AiServiceError & { retryable?: boolean }).retryable ||
+          error.code === "AI_TIMEOUT" ||
+          error.code === "AI_BUSY" ||
+          error.code === "AI_NO_IMAGE");
+      if (!retryable || attempt >= maxAttempts) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 800 * attempt));
+    }
   }
+  throw lastError;
 }
