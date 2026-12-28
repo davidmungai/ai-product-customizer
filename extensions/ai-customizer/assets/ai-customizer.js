@@ -12,6 +12,10 @@
 (function () {
   "use strict";
 
+  // Every app block renders this script tag; a page with two blocks executes the
+  // file twice. Guard so the widget (and its delegated handlers) only wire up once.
+  if (window.__aiCustomizer) return;
+
   var DEFAULT_PROXY = "/apps/ai-customizer";
   var MAX_PRESET_SELECTION = 1;
 
