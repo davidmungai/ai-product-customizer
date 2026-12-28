@@ -92,22 +92,57 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   return { shop, products };
 };
 
-function StatusBadge({ design, shop }: { design: DesignRow; shop: string }) {
-  if (design.orderName && design.orderNumber) {
-    return (
-      <s-link href={`https://${shop}/admin/orders/${design.orderNumber}`} target="_top">
-        <s-badge tone="success">Ordered · {design.orderName}</s-badge>
-      </s-link>
-    );
-  }
-  if (design.addedToCart) return <s-badge tone="info">Added to cart</s-badge>;
-  if (design.status === "failed") return <s-badge tone="critical">Failed</s-badge>;
-  return <s-badge tone="neutral">Preview only</s-badge>;
+const DISCORD = {
+  panel: "#313338",
+  embed: "#2b2d31",
+  text: "#dbdee1",
+  strong: "#f2f3f5",
+  muted: "#949ba4",
+  link: "#00a8fc",
+  blurple: "#5865F2",
+  green: "#57F287",
+  red: "#ED4245",
+  neutral: "#4e5058",
+  font: "'gg sans', 'Noto Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif",
+};
+
+interface StatusInfo {
+  label: string;
+  color: string;
+  href?: string;
 }
 
-const CAROUSEL_CARD_WIDTH = 232;
+function designStatus(design: DesignRow, shop: string): StatusInfo {
+  if (design.orderName && design.orderNumber) {
+    return {
+      label: `Ordered · ${design.orderName}`,
+      color: DISCORD.green,
+      href: `https://${shop}/admin/orders/${design.orderNumber}`,
+    };
+  }
+  if (design.addedToCart) return { label: "Added to cart", color: DISCORD.blurple };
+  if (design.status === "failed") return { label: "Failed", color: DISCORD.red };
+  return { label: "Preview only", color: DISCORD.neutral };
+}
 
-function DesignCarousel({ designs, shop }: { designs: DesignRow[]; shop: string }) {
+function formatDiscordTime(iso: string): string {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const sameDay = d.toDateString() === new Date().toDateString();
+  return sameDay ? `Today at ${time}` : `${d.toLocaleDateString()} ${time}`;
+}
+
+const CAROUSEL_CARD_WIDTH = 312;
+
+function DesignCarousel({
+  designs,
+  shop,
+  productTitle,
+}: {
+  designs: DesignRow[];
+  shop: string;
+  productTitle: string;
+}) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
 
@@ -119,29 +154,39 @@ function DesignCarousel({ designs, shop }: { designs: DesignRow[]; shop: string 
     setIndex(clamped);
   };
 
-  const navButton: React.CSSProperties = {
+  const arrow = (disabled: boolean): React.CSSProperties => ({
     flexShrink: 0,
-    width: 32,
-    height: 32,
+    width: 34,
+    height: 34,
     borderRadius: "50%",
-    border: "1px solid var(--p-color-border, #d4d4d4)",
-    background: "var(--p-color-bg-surface, #fff)",
+    border: "none",
+    background: DISCORD.neutral,
+    color: "#fff",
     fontSize: 18,
     lineHeight: 1,
-  };
+    cursor: disabled ? "default" : "pointer",
+    opacity: disabled ? 0.35 : 1,
+  });
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "4px 0 12px" }}>
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 10,
+        background: DISCORD.panel,
+        borderRadius: 10,
+        padding: 12,
+        fontFamily: DISCORD.font,
+        margin: "4px 0 10px",
+      }}
+    >
       <button
         type="button"
         aria-label="Previous customization"
         disabled={index <= 0}
         onClick={() => scrollToIndex(index - 1)}
-        style={{
-          ...navButton,
-          cursor: index <= 0 ? "default" : "pointer",
-          opacity: index <= 0 ? 0.4 : 1,
-        }}
+        style={arrow(index <= 0)}
       >
         ‹
       </button>
@@ -156,70 +201,133 @@ function DesignCarousel({ designs, shop }: { designs: DesignRow[]; shop: string 
           flex: 1,
         }}
       >
-        {designs.map((design) => (
-          <div
-            key={design.id}
-            style={{
-              flex: "0 0 220px",
-              scrollSnapAlign: "start",
-              border: "1px solid var(--p-color-border, #e1e3e5)",
-              borderRadius: 10,
-              padding: 10,
-              background: "var(--p-color-bg-surface, #fff)",
-            }}
-          >
-            {design.imageUrl ? (
-              <img
-                src={design.imageUrl}
-                alt={`AI design for ${design.presetName || design.prompt || "product"}`}
+        {designs.map((design, i) => {
+          const st = designStatus(design, shop);
+          return (
+            <article
+              key={design.id}
+              style={{
+                flex: "0 0 300px",
+                scrollSnapAlign: "start",
+                background: DISCORD.embed,
+                borderLeft: `4px solid ${st.color}`,
+                borderRadius: 6,
+                padding: "12px 14px 12px 12px",
+                color: DISCORD.text,
+                boxShadow: "0 1px 0 rgba(0,0,0,0.24), 0 0 0 1px rgba(0,0,0,0.18)",
+              }}
+            >
+              <header style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span
+                  style={{
+                    width: 24,
+                    height: 24,
+                    borderRadius: "50%",
+                    background: "linear-gradient(135deg, #5865F2, #EB459E)",
+                    color: "#fff",
+                    fontSize: 10,
+                    fontWeight: 700,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexShrink: 0,
+                  }}
+                >
+                  AI
+                </span>
+                <span style={{ color: DISCORD.strong, fontWeight: 600, fontSize: 14 }}>
+                  AI Customizer
+                </span>
+                <span
+                  style={{
+                    background: DISCORD.blurple,
+                    color: "#fff",
+                    fontSize: 10,
+                    fontWeight: 700,
+                    letterSpacing: 0.2,
+                    padding: "1px 4px",
+                    borderRadius: 3,
+                  }}
+                >
+                  APP
+                </span>
+                <time style={{ marginLeft: "auto", color: DISCORD.muted, fontSize: 11 }}>
+                  {formatDiscordTime(design.createdAt)}
+                </time>
+              </header>
+              <div style={{ color: DISCORD.link, fontWeight: 600, fontSize: 15, marginTop: 8 }}>
+                {productTitle}
+                {design.presetName ? ` · ${design.presetName}` : " · Custom design"}
+              </div>
+              <div style={{ fontSize: 13, marginTop: 4, overflowWrap: "anywhere" }}>
+                {design.prompt || "(style preset only)"}
+              </div>
+              {design.imageUrl ? (
+                <img
+                  src={design.imageUrl}
+                  alt={`AI design for ${design.presetName || design.prompt || "product"}`}
+                  style={{
+                    display: "block",
+                    width: "100%",
+                    height: 150,
+                    objectFit: "cover",
+                    borderRadius: 6,
+                    marginTop: 8,
+                  }}
+                />
+              ) : (
+                <div
+                  style={{
+                    height: 150,
+                    borderRadius: 6,
+                    marginTop: 8,
+                    background: "#232428",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: 12,
+                    color: DISCORD.muted,
+                  }}
+                >
+                  {design.status}
+                </div>
+              )}
+              <footer
                 style={{
-                  display: "block",
-                  width: "100%",
-                  height: 140,
-                  objectFit: "cover",
-                  borderRadius: 8,
-                }}
-              />
-            ) : (
-              <div
-                style={{
-                  height: 140,
-                  borderRadius: 8,
-                  background: "var(--p-color-bg-surface-secondary, #f1f1f1)",
                   display: "flex",
                   alignItems: "center",
-                  justifyContent: "center",
-                  fontSize: 12,
+                  gap: 6,
+                  marginTop: 10,
+                  fontSize: 11,
+                  color: DISCORD.muted,
                 }}
               >
-                {design.status}
-              </div>
-            )}
-            <div style={{ fontWeight: 600, marginTop: 8 }}>
-              {design.presetName || "Custom design"}
-            </div>
-            <div style={{ fontSize: 12, opacity: 0.8, overflowWrap: "anywhere" }}>
-              {design.prompt || "(style preset only)"}
-            </div>
-            <div style={{ fontSize: 11, opacity: 0.6, marginTop: 4 }}>
-              {new Date(design.createdAt).toLocaleString()} · {design.surface}
-            </div>
-            <div style={{ marginTop: 6 }}>
-              <StatusBadge design={design} shop={shop} />
-            </div>
-          </div>
-        ))}
+                <span
+                  style={{ width: 8, height: 8, borderRadius: "50%", background: st.color, flexShrink: 0 }}
+                />
+                {st.href ? (
+                  <a href={st.href} target="_top" style={{ color: st.color, fontWeight: 600, textDecoration: "none" }}>
+                    {st.label}
+                  </a>
+                ) : (
+                  <span>{st.label}</span>
+                )}
+                <span>•</span>
+                <span>{design.surface}</span>
+                <span style={{ marginLeft: "auto" }}>
+                  {i + 1} / {designs.length}
+                </span>
+              </footer>
+            </article>
+          );
+        })}
       </div>
       <button
         type="button"
         aria-label="Next customization"
         disabled={index >= designs.length - 1}
         onClick={() => scrollToIndex(index + 1)}
-        style={{
-          ...navButton,
-          cursor: index >= designs.length - 1 ? "default" : "pointer",
-          opacity: index >= designs.length - 1 ? 0.4 : 1,
-        }}
+        style={arrow(index >= designs.length - 1)}
       >
         ›
       </button>
@@ -282,7 +390,11 @@ export default function DesignsPage() {
                     {expanded && (
                       <tr>
                         <td colSpan={3} style={{ padding: "0 12px 4px" }}>
-                          <DesignCarousel designs={product.designs} shop={shop} />
+                          <DesignCarousel
+                            designs={product.designs}
+                            shop={shop}
+                            productTitle={product.productTitle}
+                          />
                         </td>
                       </tr>
                     )}
