@@ -27,14 +27,12 @@ interface WidgetConfig {
   maxPromptLength: number;
   allowFreeform?: boolean;
   surcharge?: { cents: number; currency: string | null };
-  presets: Array<{ id: string; name: string; emoji: string }>;
 }
 
 interface GenerationResult {
   generationId: string;
   imageUrl: string;
   prompt: string;
-  presetName: string | null;
 }
 
 const AI_ATTRIBUTE_KEYS = ["AI Design", "AI Preview", "_ai_gen"];
@@ -67,10 +65,7 @@ function formatMoney(cents: number, currency: string | null): string {
 }
 
 function designLabel(result: GenerationResult): string {
-  const parts: string[] = [];
-  if (result.presetName) parts.push(result.presetName);
-  if (result.prompt) parts.push(result.prompt);
-  return (parts.join(": ") || "Custom AI design").slice(0, 200);
+  return (result.prompt || "Custom AI design").slice(0, 200);
 }
 
 function pingAdded(baseUrl: string, generationId: string): void {
@@ -93,7 +88,6 @@ function LineCustomizer() {
   const [config, setConfig] = useState<WidgetConfig | null>(null);
   const [open, setOpen] = useState(false);
   const [prompt, setPrompt] = useState("");
-  const [presetId, setPresetId] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -120,8 +114,8 @@ function LineCustomizer() {
   const generate = useCallback(async () => {
     if (generating) return;
     const freeformOn = config?.allowFreeform !== false;
-    if ((!freeformOn || !prompt.trim()) && !presetId) {
-      setError(freeformOn ? "Describe your design or pick a style." : "Pick a style to continue.");
+    if (!freeformOn || !prompt.trim()) {
+      setError("Describe your design to continue.");
       return;
     }
     setError(null);
@@ -135,7 +129,6 @@ function LineCustomizer() {
           productId,
           variantId,
           prompt: freeformOn ? prompt.trim() : "",
-          presetId: presetId ?? undefined,
           surface: "checkout",
         }),
       });
@@ -143,7 +136,6 @@ function LineCustomizer() {
         generationId?: string;
         imageUrl?: string;
         prompt?: string;
-        presetName?: string | null;
         error?: { message?: string };
       };
       if (!response.ok || !payload.generationId || !payload.imageUrl) {
@@ -154,7 +146,6 @@ function LineCustomizer() {
         generationId: payload.generationId,
         imageUrl: payload.imageUrl,
         prompt: payload.prompt ?? "",
-        presetName: payload.presetName ?? null,
       });
       setSaved(false);
     } catch {
@@ -162,7 +153,7 @@ function LineCustomizer() {
     } finally {
       setGenerating(false);
     }
-  }, [baseUrl, config, generating, presetId, productId, prompt, variantId]);
+  }, [baseUrl, config, generating, productId, prompt, variantId]);
 
   const applyDesign = useCallback(async () => {
     if (!result || applying) return;
@@ -191,7 +182,6 @@ function LineCustomizer() {
       setOpen(false);
       setResult(null);
       setPrompt("");
-      setPresetId(null);
     } catch {
       setError("We couldn't save the design to this item. Please try again.");
     } finally {
@@ -248,27 +238,6 @@ function LineCustomizer() {
 
       {!result && (
         <>
-          {config.presets.length > 0 && (
-            <s-stack direction="block" gap="small">
-              <s-text type="strong">Pick a style</s-text>
-              <s-stack direction="inline" gap="small">
-                {config.presets.map((preset) => (
-                  <s-button
-                    key={preset.id}
-                    variant={presetId === preset.id ? "primary" : "secondary"}
-                    disabled={generating}
-                    onClick={() => {
-                      setPresetId(presetId === preset.id ? null : preset.id);
-                      setError(null);
-                    }}
-                  >
-                    {`${preset.emoji || "✨"} ${preset.name}`}
-                  </s-button>
-                ))}
-              </s-stack>
-            </s-stack>
-          )}
-
           {config.surcharge && config.surcharge.cents > 0 ? (
             <s-text type="strong">
               {`AI customization fee: ${formatMoney(config.surcharge.cents, config.surcharge.currency)} per item`}
@@ -325,7 +294,7 @@ function LineCustomizer() {
             loading="lazy"
           />
           <s-text color="subdued">
-            {[result.presetName, result.prompt].filter(Boolean).join(" · ") || "Your custom design"}
+            {result.prompt || "Your custom design"}
           </s-text>
 
           {error && (

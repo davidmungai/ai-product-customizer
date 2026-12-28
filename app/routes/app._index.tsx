@@ -41,7 +41,6 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   return {
     shop,
     enabled: settings.enabled,
-    presetsCount: settings.presets.length,
     planName: PLANS[planInfo.plan].name,
     quota,
     monthCount: usage.monthCount,
@@ -93,7 +92,6 @@ export default function DashboardPage() {
             accessibilityLabel="Monthly AI design usage"
           />
           <s-stack direction="inline" gap="base">
-            <s-badge tone="info">{data.presetsCount} style presets</s-badge>
             <s-badge tone={data.enabled ? "success" : "warning"}>
               {data.enabled ? "Storefront widget on" : "Storefront widget off"}
             </s-badge>
@@ -115,7 +113,7 @@ export default function DashboardPage() {
             Checkout → Customize once the app is deployed.
           </s-list-item>
           <s-list-item>
-            Tune the prompt template, style presets and limits in{" "}
+            Tune the prompt template and limits in{" "}
             <s-link href="/app/settings">Settings</s-link>.
           </s-list-item>
         </s-unordered-list>
@@ -147,7 +145,7 @@ export default function DashboardPage() {
                   <div style={{ fontWeight: 600 }}>{design.title}</div>
                   <div style={{ fontSize: 12, opacity: 0.75 }}>
                     {design.presetName ? `${design.presetName} · ` : ""}
-                    {design.prompt || "Preset only"}
+                    {design.prompt || "Custom design"}
                   </div>
                   {design.orderName ? (
                     <s-badge tone="success">Ordered · {design.orderName}</s-badge>

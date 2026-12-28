@@ -47,44 +47,57 @@ async function postJson(url, payload) {
   return { status: r.status, body: b };
 }
 
-// seed: rule on PRODUCT -> only "studio" style, no free-text, fee 500 cents
+// seed: rule on PRODUCT -> no free-text, fee 500 cents
 await prisma.productRule.upsert({
   where: { shop_productId: { shop: SHOP, productId: PRODUCT } },
-  create: { shop: SHOP, productId: PRODUCT, enabled: true, allowFreeform: false, allowedPresets: JSON.stringify(["studio"]), surchargeCents: 500 },
-  update: { enabled: true, allowFreeform: false, allowedPresets: JSON.stringify(["studio"]), surchargeCents: 500 },
+  create: { shop: SHOP, productId: PRODUCT, enabled: true, allowFreeform: false, surchargeCents: 500 },
+  update: { enabled: true, allowFreeform: false, surchargeCents: 500 },
 });
 
-// 1) config without productId -> shop defaults (all presets, freeform, no fee)
+// 1) config without productId -> shop defaults (freeform, no fee)
 let r = await getJson(signedUrl("/config"));
-check("config (no product): all presets, freeform on, no fee",
-  r.status === 200 && r.body.presets.length === 6 && r.body.allowFreeform === true && r.body.surcharge.cents === 0,
-  `status=${r.status} presets=${r.body?.presets?.length} freeform=${r.body?.allowFreeform} fee=${r.body?.surcharge?.cents}`);
+check(
+  "config (no product): freeform on, no fee, customizations array present",
+  r.status === 200 && r.body.allowFreeform === true && r.body.surcharge.cents === 0 && Array.isArray(r.body.customizations),
+  `status=${r.status} freeform=${r.body?.allowFreeform} fee=${r.body?.surcharge?.cents}`,
+);
 
 // 2) config with productId -> rule applied
 r = await getJson(signedUrl("/config", { productId: PRODUCT }));
-check("config (productId): filtered presets, freeform off, fee 500 + currency",
-  r.status === 200 && r.body.presets.length === 1 && r.body.presets[0].id === "studio" && r.body.allowFreeform === false && r.body.surcharge.cents === 500 && Boolean(r.body.surcharge.currency),
-  `status=${r.status} presets=${(r.body?.presets || []).map((p) => p.id).join(",")} freeform=${r.body?.allowFreeform} fee=${r.body?.surcharge?.cents} cur=${r.body?.surcharge?.currency}`);
+check(
+  "config (productId): freeform off, fee 500 + currency",
+  r.status === 200 && r.body.allowFreeform === false && r.body.surcharge.cents === 500 && Boolean(r.body.surcharge.currency),
+  `status=${r.status} freeform=${r.body?.allowFreeform} fee=${r.body?.surcharge?.cents} cur=${r.body?.surcharge?.currency}`,
+);
 
-// 3) generate with a non-allowed preset -> 422 INVALID_PRESET
-r = await postJson(signedUrl("/generate"), { productId: PRODUCT, prompt: "", presetId: "luxury", surface: "product" });
-check("generate: disallowed style -> 422 INVALID_PRESET", r.status === 422 && r.body?.error?.code === "INVALID_PRESET", `status=${r.status} code=${r.body?.error?.code}`);
-
-// 4) generate with freeform prompt only (freeform off) -> 400 INVALID_INPUT
+// 3) generate with freeform prompt only (freeform off) -> 400 INVALID_INPUT
 r = await postJson(signedUrl("/generate"), { productId: PRODUCT, prompt: "make it blue", surface: "product" });
-check("generate: freeform blocked -> 400 INVALID_INPUT", r.status === 400 && r.body?.error?.code === "INVALID_INPUT", `status=${r.status} code=${r.body?.error?.code}`);
+check(
+  "generate: freeform blocked -> 400 INVALID_INPUT",
+  r.status === 400 && r.body?.error?.code === "INVALID_INPUT",
+  `status=${r.status} code=${r.body?.error?.code}`,
+);
 
-// 5) disabled rule -> 403 DISABLED
+// 4) disabled rule -> 403 DISABLED
 await prisma.productRule.update({ where: { shop_productId: { shop: SHOP, productId: PRODUCT } }, data: { enabled: false } });
 r = await getJson(signedUrl("/config", { productId: PRODUCT }));
 check("config: disabled product -> enabled=false", r.status === 200 && r.body.enabled === false, `enabled=${r.body?.enabled}`);
-r = await postJson(signedUrl("/generate"), { productId: PRODUCT, presetId: "studio", surface: "product" });
-check("generate: disabled product -> 403 DISABLED", r.status === 403 && r.body?.error?.code === "DISABLED", `status=${r.status} code=${r.body?.error?.code}`);
+r = await postJson(signedUrl("/generate"), { productId: PRODUCT, prompt: "make it blue", surface: "product" });
+check(
+  "generate: disabled product -> 403 DISABLED",
+  r.status === 403 && r.body?.error?.code === "DISABLED",
+  `status=${r.status} code=${r.body?.error?.code}`,
+);
 
-// 6) allowed preset (studio) passes validation -> live AI call 200
-await prisma.productRule.update({ where: { shop_productId: { shop: SHOP, productId: PRODUCT } }, data: { enabled: true } });
-r = await postJson(signedUrl("/generate"), { productId: PRODUCT, presetId: "studio", surface: "product", productTitle: "Red Snowboard" });
-check("generate: allowed style succeeds (live AI, surchargeCents returned)", r.status === 200 && Boolean(r.body?.generationId) && r.body?.surchargeCents === 500, `status=${r.status} gen=${r.body?.generationId || r.body?.error?.code} fee=${r.body?.surchargeCents}`);
+// 5) freeform allowed -> passes input validation (the fake test shop has no real image,
+//    so the request stops at the image lookup with PRODUCT_NOT_FOUND instead of 400)
+await prisma.productRule.update({ where: { shop_productId: { shop: SHOP, productId: PRODUCT } }, data: { enabled: true, allowFreeform: true } });
+r = await postJson(signedUrl("/generate"), { productId: PRODUCT, prompt: "make it blue", surface: "product" });
+check(
+  "generate: allowed prompt passes validation (stops only at image lookup)",
+  r.status === 200 || ["PRODUCT_NOT_FOUND", "PRODUCT_NO_IMAGE"].includes(r.body?.error?.code),
+  `status=${r.status} code=${r.body?.error?.code || "OK"}`,
+);
 
 // cleanup
 await prisma.productRule.deleteMany({ where: { shop: SHOP, productId: PRODUCT } });

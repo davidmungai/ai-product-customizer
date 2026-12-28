@@ -123,14 +123,9 @@ async function main() {
   // --- 1. Config endpoint ----------------------------------------------------
   let res = await jsonRequest(signedProxyUrl("/config"));
   check(
-    "config: signed request returns 200 and presets",
-    res.status === 200 && res.body?.enabled === true && Array.isArray(res.body?.presets) && res.body.presets.length >= 6,
-    `status=${res.status} enabled=${res.body?.enabled} presets=${res.body?.presets?.length}`,
-  );
-  check(
-    "config: presets do not leak prompt instructions",
-    Array.isArray(res.body?.presets) && res.body.presets.every((preset) => preset.prompt === undefined),
-    JSON.stringify(res.body?.presets?.[0] ?? null),
+    "config: signed request returns 200 with enabled flag",
+    res.status === 200 && res.body?.enabled === true,
+    `status=${res.status} enabled=${res.body?.enabled}`,
   );
   check(
     "config: CORS header present",
@@ -153,7 +148,7 @@ async function main() {
     body: JSON.stringify({ productId: "1234567890", prompt: "", surface: "product" }),
   });
   check(
-    "generate: empty prompt and no preset -> 400 INVALID_INPUT",
+    "generate: empty prompt and no customizations -> 400 INVALID_INPUT",
     res.status === 400 && res.body?.error?.code === "INVALID_INPUT",
     `status=${res.status} code=${res.body?.error?.code}`,
   );
@@ -167,7 +162,6 @@ async function main() {
       productId: "1234567890",
       variantId: "9876543210",
       prompt: "Recolor the t-shirt to deep forest green with a small gold embroidered crest on the chest",
-      presetId: "studio",
       surface: "product",
       productTitle: "Classic Tee",
     }),
@@ -185,7 +179,6 @@ async function main() {
     check(
       "generate: row persisted as done with composed prompt",
       row?.status === "done" &&
-        row?.presetName === "Studio" &&
         row?.finalPrompt.includes("deep forest green") &&
         row?.finalPrompt.includes("Keep the product's shape") &&
         row?.surface === "product" &&

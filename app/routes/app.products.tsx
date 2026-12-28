@@ -33,12 +33,6 @@ interface AdminProduct {
   customizations: CustomizationData[];
 }
 
-interface PresetOption {
-  id: string;
-  name: string;
-  emoji: string;
-}
-
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session, admin } = await authenticate.admin(request);
   const shop = session.shop;
@@ -93,7 +87,6 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   return {
     products,
     currency,
-    presets: settings.presets.map((preset) => ({ id: preset.id, name: preset.name, emoji: preset.emoji })),
     feesActive: Boolean(settings.cartTransformId),
   };
 };
@@ -174,18 +167,15 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
 function ProductRuleCard({
   product,
-  presets,
   currency,
 }: {
   product: AdminProduct;
-  presets: PresetOption[];
   currency: string;
 }) {
   const fetcher = useFetcher<typeof action>();
   const shopify = useAppBridge();
   const [enabled, setEnabled] = useState(product.rule.enabled);
   const [allowFreeform, setAllowFreeform] = useState(product.rule.allowFreeform);
-  const [allowed, setAllowed] = useState<string[]>(product.rule.allowedPresetIds);
   const [fee, setFee] = useState(
     product.rule.surchargeCents > 0 ? (product.rule.surchargeCents / 100).toFixed(2) : "",
   );
@@ -198,18 +188,7 @@ function ProductRuleCard({
     }
   }, [fetcher.state, fetcher.data, shopify]);
 
-  const togglePreset = (id: string, checked: boolean) => {
-    setAllowed((prev) => {
-      const next = checked ? [...prev, id] : prev.filter((item) => item !== id);
-      return [...new Set(next)];
-    });
-  };
-
-  const submitRule = (next: {
-    enabled?: boolean;
-    allowFreeform?: boolean;
-    allowed?: string[];
-  }) => {
+  const submitRule = (next: { enabled?: boolean; allowFreeform?: boolean }) => {
     const cents = Math.round((Number(fee) || 0) * 100);
     fetcher.submit(
       {
@@ -218,7 +197,6 @@ function ProductRuleCard({
         payload: JSON.stringify({
           enabled: next.enabled ?? enabled,
           allowFreeform: next.allowFreeform ?? allowFreeform,
-          allowedPresetIds: next.allowed ?? allowed,
           surchargeCents: cents,
         }),
       },
@@ -272,27 +250,6 @@ function ProductRuleCard({
             submitRule({ allowFreeform: next });
           }}
         />
-
-        <s-paragraph>
-          Styles shoppers can pick. Leave all unchecked to allow every style preset.
-        </s-paragraph>
-        <s-stack direction="inline" gap="base">
-          {presets.map((preset) => (
-            <s-checkbox
-              key={preset.id}
-              label={`${preset.emoji} ${preset.name}`}
-              checked={allowed.includes(preset.id)}
-              onChange={(event) => {
-                const checked = Boolean(event.currentTarget.checked);
-                const next = checked
-                  ? [...new Set([...allowed, preset.id])]
-                  : allowed.filter((item) => item !== preset.id);
-                setAllowed(next);
-                submitRule({ allowed: next });
-              }}
-            />
-          ))}
-        </s-stack>
 
         <s-text-field
           label={`Customization fee per item (${currency})`}
@@ -545,7 +502,7 @@ function CustomizationEditor({
 }
 
 export default function ProductsPage() {
-  const { products, presets, currency, feesActive } = useLoaderData<typeof loader>();
+  const { products, currency, feesActive } = useLoaderData<typeof loader>();
   const feeFetcher = useFetcher<typeof action>();
 
   const toggleFees = (enable: boolean) => {
@@ -587,12 +544,7 @@ export default function ProductsPage() {
           <s-paragraph>No products found.</s-paragraph>
         ) : (
           products.map((product) => (
-            <ProductRuleCard
-              key={product.id}
-              product={product}
-              presets={presets}
-              currency={currency}
-            />
+            <ProductRuleCard key={product.id} product={product} currency={currency} />
           ))
         )}
       </s-stack>

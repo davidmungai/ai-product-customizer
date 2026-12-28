@@ -17,7 +17,6 @@
   if (window.__aiCustomizer) return;
 
   var DEFAULT_PROXY = "/apps/ai-customizer";
-  var MAX_PRESET_SELECTION = 1;
 
   var configCache = {};
   var modal = null; // singleton modal controller
@@ -132,7 +131,6 @@
 
   function designLabel(result) {
     var parts = [];
-    if (result.presetName) parts.push(result.presetName);
     if (result.prompt) parts.push(result.prompt);
     return (parts.join(": ") || "Custom AI design").slice(0, 200);
   }
@@ -178,10 +176,6 @@
     var introEl = el("p", "aic-modal__intro");
     var customizationsWrap = el("div", "aic-customizations");
     customizationsWrap.setAttribute("hidden", "");
-    var presetsLabel = el("div", "aic-label", "Pick a style");
-    var presetsWrap = el("div", "aic-presets");
-    presetsWrap.setAttribute("role", "group");
-    presetsWrap.setAttribute("aria-label", "Style presets");
 
     var promptLabel = el("label", "aic-label", "Or describe your own design");
     promptLabel.setAttribute("for", "aic-prompt");
@@ -209,8 +203,6 @@
 
     formView.appendChild(introEl);
     formView.appendChild(customizationsWrap);
-    formView.appendChild(presetsLabel);
-    formView.appendChild(presetsWrap);
     formView.appendChild(promptLabel);
     formView.appendChild(textarea);
     formView.appendChild(metaRow);
@@ -263,7 +255,6 @@
       introEl: introEl,
       customizationsWrap: customizationsWrap,
       customInputs: {},
-      presetsWrap: presetsWrap,
       promptLabel: promptLabel,
       metaRow: metaRow,
       textarea: textarea,
@@ -456,36 +447,6 @@
     });
   }
 
-  function renderPresets(config, ctrl) {
-    ctrl.presetsWrap.innerHTML = "";
-    (config.presets || []).forEach(function (preset) {
-      var chip = el("button", "aic-chip");
-      chip.type = "button";
-      chip.setAttribute("data-aic-preset", preset.id);
-      chip.setAttribute("aria-pressed", "false");
-      var emoji = el("span", "aic-chip__emoji", preset.emoji || "✨");
-      emoji.setAttribute("aria-hidden", "true");
-      chip.appendChild(emoji);
-      chip.appendChild(document.createTextNode(preset.name));
-      chip.addEventListener("click", function () {
-        var wasSelected = state.selectedPresetId === preset.id;
-        if (wasSelected) {
-          state.selectedPresetId = null;
-        } else {
-          state.selectedPresetId = preset.id;
-        }
-        var chips = ctrl.presetsWrap.querySelectorAll(".aic-chip");
-        for (var i = 0; i < chips.length; i++) {
-          var id = chips[i].getAttribute("data-aic-preset");
-          var selected = state.selectedPresetId === id;
-          chips[i].setAttribute("aria-pressed", selected ? "true" : "false");
-        }
-        clearError(ctrl.errorEl);
-      });
-      ctrl.presetsWrap.appendChild(chip);
-    });
-  }
-
   function updateCounter(ctrl) {
     var max = (state.config && state.config.maxPromptLength) || 280;
     var length = ctrl.textarea.value.length;
@@ -498,8 +459,6 @@
     ctrl.generateBtn.classList.toggle("aic-btn--loading", generating);
     ctrl.generateBtn.textContent = generating ? "Designing your look…" : "✨ Generate design";
     ctrl.textarea.disabled = generating;
-    var chips = ctrl.presetsWrap.querySelectorAll(".aic-chip");
-    for (var i = 0; i < chips.length; i++) chips[i].disabled = generating;
   }
 
   function resetToForm(ctrl) {
@@ -519,7 +478,6 @@
       root: root,
       config: config,
       ctx: ctx,
-      selectedPresetId: null,
       customValues: {},
       generating: false,
       result: null,
@@ -538,7 +496,6 @@
     ctrl.errorEl.setAttribute("hidden", "");
     ctrl.resultError.setAttribute("hidden", "");
     renderCustomizations(config, ctrl);
-    renderPresets(config, ctrl);
     resetToForm(ctrl);
     updateCounter(ctrl);
     setGenerating(ctrl, false);
@@ -578,7 +535,6 @@
           .join(", "),
       );
     }
-    if (result.presetName) caption.push(result.presetName);
     if (result.prompt) caption.push(result.prompt);
     ctrl.resultCaption.textContent = caption.join(" · ") || "Your custom design";
     ctrl.acceptBtn.disabled = false;
@@ -612,12 +568,12 @@
       if (custValue) customizations.push({ customizationId: def.id, value: custValue.slice(0, 80) });
     }
 
-    if (!prompt && !state.selectedPresetId && customizations.length === 0) {
+    if (!prompt && customizations.length === 0) {
       showError(
         ctrl.errorEl,
         freeformOn
-          ? "Fill in a customization, describe your design in a few words or pick a style."
-          : "Fill in a customization or pick one of the styles to continue.",
+          ? "Fill in a customization or describe your design in a few words."
+          : "Fill in a customization to continue.",
       );
       if (freeformOn) ctrl.textarea.focus();
       return;
@@ -634,7 +590,6 @@
         productId: state.ctx.productId,
         variantId: state.ctx.variantId,
         prompt: prompt,
-        presetId: state.selectedPresetId || undefined,
         customizations: customizations,
         surface: state.ctx.surface,
         productTitle: state.ctx.productTitle,

@@ -4,7 +4,6 @@ import { useFetcher, useLoaderData } from "react-router";
 import { useAppBridge } from "@shopify/app-bridge-react";
 import { authenticate } from "../shopify.server";
 import { getShopSettings, saveShopSettings, validateSettingsPayload } from "../lib/settings.server";
-import { MAX_PRESETS, type Preset } from "../lib/presets";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
@@ -17,7 +16,6 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       modalIntro: settings.modalIntro,
       promptTemplate: settings.promptTemplate,
       systemPrompt: settings.systemPrompt,
-      presets: settings.presets,
       maxPromptLength: settings.maxPromptLength,
       hourlyLimit: settings.hourlyLimit,
       monthlyQuota: settings.monthlyQuota,
@@ -49,7 +47,6 @@ interface FormState {
   modalIntro: string;
   promptTemplate: string;
   systemPrompt: string;
-  presets: Preset[];
   maxPromptLength: string;
   hourlyLimit: string;
   monthlyQuota: string;
@@ -66,7 +63,6 @@ export default function SettingsPage() {
     modalIntro: settings.modalIntro,
     promptTemplate: settings.promptTemplate,
     systemPrompt: settings.systemPrompt,
-    presets: settings.presets,
     maxPromptLength: String(settings.maxPromptLength),
     hourlyLimit: String(settings.hourlyLimit),
     monthlyQuota: String(settings.monthlyQuota),
@@ -83,33 +79,6 @@ export default function SettingsPage() {
 
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
-
-  const updatePreset = (index: number, patch: Partial<Preset>) =>
-    setForm((prev) => ({
-      ...prev,
-      presets: prev.presets.map((preset, i) => (i === index ? { ...preset, ...patch } : preset)),
-    }));
-
-  const removePreset = (index: number) =>
-    setForm((prev) => ({ ...prev, presets: prev.presets.filter((_, i) => i !== index) }));
-
-  const addPreset = () =>
-    setForm((prev) =>
-      prev.presets.length >= MAX_PRESETS
-        ? prev
-        : {
-            ...prev,
-            presets: [
-              ...prev.presets,
-              {
-                id: `style-${Date.now().toString(36)}`,
-                name: "New style",
-                emoji: "🎨",
-                prompt: "",
-              },
-            ],
-          },
-    );
 
   const submitForm = (next: FormState) => {
     fetcher.submit(
@@ -223,66 +192,6 @@ export default function SettingsPage() {
             max={500}
             onChange={(event) => update("maxPromptLength", (event.currentTarget.value ?? ""))}
           />
-        </s-stack>
-      </s-section>
-
-      <s-section heading="Style presets">
-        <s-stack direction="block" gap="base">
-          <s-paragraph>
-            Presets appear as one-tap style chips in the customizer. Shoppers can pick a preset, write
-            their own request, or combine both.
-          </s-paragraph>
-          {form.presets.map((preset, index) => (
-            <s-box
-              key={`${preset.id}-${index}`}
-              padding="base"
-              borderWidth="base"
-              borderRadius="base"
-            >
-              <s-stack direction="block" gap="base">
-                <s-stack direction="inline" gap="base">
-                  <div style={{ width: 80 }}>
-                    <s-text-field
-                      label="Icon"
-                      value={preset.emoji}
-                      maxLength={4}
-                      onChange={(event) => updatePreset(index, { emoji: (event.currentTarget.value ?? "") })}
-                    />
-                  </div>
-                  <div style={{ flex: 1 }}>
-                    <s-text-field
-                      label="Name"
-                      value={preset.name}
-                      maxLength={30}
-                      onChange={(event) => updatePreset(index, { name: (event.currentTarget.value ?? "") })}
-                    />
-                  </div>
-                </s-stack>
-                <s-text-field
-                  label="Style instruction"
-                  value={preset.prompt}
-                  maxLength={200}
-                  onChange={(event) => updatePreset(index, { prompt: (event.currentTarget.value ?? "") })}
-                />
-                <s-button
-                  variant="tertiary"
-                  tone="critical"
-                  onClick={() => removePreset(index)}
-                >
-                  Remove style
-                </s-button>
-              </s-stack>
-            </s-box>
-          ))}
-          <div>
-            <s-button
-              variant="secondary"
-              onClick={addPreset}
-              {...(form.presets.length >= MAX_PRESETS ? { disabled: true } : {})}
-            >
-              Add style
-            </s-button>
-          </div>
         </s-stack>
       </s-section>
 

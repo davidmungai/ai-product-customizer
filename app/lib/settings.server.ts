@@ -1,5 +1,4 @@
 import prisma from "../db.server";
-import { normalizePresets, parsePresets, serializePresets, type Preset } from "./presets";
 
 export interface SettingsUpdate {
   enabled: boolean;
@@ -8,7 +7,6 @@ export interface SettingsUpdate {
   modalIntro: string;
   promptTemplate: string;
   systemPrompt: string;
-  presets: Preset[];
   maxPromptLength: number;
   hourlyLimit: number;
   monthlyQuota: number;
@@ -35,7 +33,6 @@ export async function getShopSettings(shop: string): Promise<ShopSettings> {
     modalIntro: row.modalIntro,
     promptTemplate: row.promptTemplate,
     systemPrompt: row.systemPrompt,
-    presets: parsePresets(row.presets),
     maxPromptLength: row.maxPromptLength,
     hourlyLimit: row.hourlyLimit,
     monthlyQuota: row.monthlyQuota,
@@ -54,7 +51,6 @@ export async function saveShopSettings(
     modalIntro: update.modalIntro,
     promptTemplate: update.promptTemplate,
     systemPrompt: update.systemPrompt,
-    presets: serializePresets(update.presets),
     maxPromptLength: update.maxPromptLength,
     hourlyLimit: update.hourlyLimit,
     monthlyQuota: update.monthlyQuota,
@@ -116,14 +112,6 @@ export function validateSettingsPayload(input: unknown): ValidationResult {
     errors.push("System prompt must be 600 characters or fewer.");
   }
 
-  const presets = normalizePresets(raw.presets);
-  if (presets.length === 0) {
-    errors.push("Add at least one style preset.");
-  }
-  if (Array.isArray(raw.presets) && raw.presets.length > 8) {
-    errors.push("You can have at most 8 style presets.");
-  }
-
   const maxPromptLength = toInt(raw.maxPromptLength);
   if (maxPromptLength === null || maxPromptLength < 40 || maxPromptLength > 500) {
     errors.push("Max prompt length must be between 40 and 500 characters.");
@@ -152,7 +140,6 @@ export function validateSettingsPayload(input: unknown): ValidationResult {
       modalIntro,
       promptTemplate,
       systemPrompt,
-      presets,
       maxPromptLength: maxPromptLength as number,
       hourlyLimit: hourlyLimit as number,
       monthlyQuota: monthlyQuota as number,

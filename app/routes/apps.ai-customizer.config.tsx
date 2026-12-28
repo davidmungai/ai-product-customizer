@@ -68,11 +68,6 @@ export async function loader({ request }: LoaderFunctionArgs) {
     maxPromptLength: cfg.maxPromptLength,
     allowFreeform: cfg.allowFreeform,
     surcharge: { cents: cfg.surchargeCents, currency },
-    presets: cfg.presets.map((preset) => ({
-      id: preset.id,
-      name: preset.name,
-      emoji: preset.emoji,
-    })),
     customizations: customizations.map((c) => ({
       id: c.id,
       type: c.type,

@@ -38,7 +38,7 @@ function digitsOnly(value: unknown): string {
  * App proxy: POST /apps/ai-customizer/generate
  *
  * Body (JSON, sent as application/json or text/plain to avoid CORS preflight):
- *   { productId, variantId?, prompt?, presetId?, surface?, productTitle? }
+ *   { productId, variantId?, prompt?, customizations?, surface?, productTitle? }
  *
  * Flow: validate -> quota/rate limits -> fetch product's canonical image via
  * Admin API -> compose prompt -> Segmind edit -> store image -> return a
@@ -95,23 +95,16 @@ export async function action({ request }: ActionFunctionArgs) {
 
   let shopperPrompt = sanitizePrompt(body.prompt ?? "", cfg.maxPromptLength);
   if (!cfg.allowFreeform) {
-    // Free-text is off for this product: only preset styles can be used.
+    // Free text is off for this product: only the defined customizations can be used.
     shopperPrompt = "";
   }
-  const requestedPresetId = typeof body.presetId === "string" ? body.presetId : "";
-  const preset = requestedPresetId
-    ? cfg.presets.find((item) => item.id === requestedPresetId)
-    : undefined;
-  if (requestedPresetId && !preset) {
-    return jsonError(422, "INVALID_PRESET", "That style isn't available for this product.");
-  }
-  if ((!shopperPrompt || shopperPrompt.length < 2) && !preset && customizations.length === 0) {
+  if ((!shopperPrompt || shopperPrompt.length < 2) && customizations.length === 0) {
     return jsonError(
       400,
       "INVALID_INPUT",
       cfg.allowFreeform
-        ? `Describe your design in a few words (up to ${cfg.maxPromptLength} characters) or pick a style.`
-        : "Pick one of the styles available for this product.",
+        ? `Describe your design in a few words (up to ${cfg.maxPromptLength} characters) or fill in a customization.`
+        : "Fill in one of the customizations to continue.",
     );
   }
 
@@ -175,7 +168,6 @@ export async function action({ request }: ActionFunctionArgs) {
   const finalPrompt = composePrompt({
     template: settings.promptTemplate,
     shopperPrompt: combinedPrompt,
-    presetPrompt: preset?.prompt ?? "",
     productTitle: product.title,
   });
 
@@ -186,8 +178,6 @@ export async function action({ request }: ActionFunctionArgs) {
       variantId,
       productTitle: product.title,
       prompt: shopperPrompt ?? "",
-      presetId: preset?.id ?? null,
-      presetName: preset?.name ?? null,
       finalPrompt,
       sourceImageUrl: product.imageUrl,
       status: "pending",
@@ -215,7 +205,6 @@ export async function action({ request }: ActionFunctionArgs) {
       generationId: generation.id,
       imageUrl: imageUrlFor(generation.id),
       prompt: shopperPrompt ?? "",
-      presetName: preset?.name ?? null,
       surchargeCents: cfg.surchargeCents,
       customizations: customizations.map((item) => ({
         customizationId: item.customizationId,

@@ -241,7 +241,6 @@ async function main() {
       productId: "424242",
       variantId: "9001001",
       prompt: "Add a gold embroidered monogram JM on the left chest",
-      presetId: "minimal",
       surface: "order",
       productTitle: "Engraved Camp Mug",
     });

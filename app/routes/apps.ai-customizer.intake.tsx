@@ -23,7 +23,6 @@ interface IntakePageData {
   variantTitle: string;
   orderName: string;
   maxPromptLength: number;
-  presets: Array<{ id: string; name: string; emoji: string }>;
   productId: string;
   variantId: string;
 }
@@ -65,28 +64,12 @@ textarea{width:100%;padding:12px;border:1px solid rgba(17,24,39,.25);border-radi
 const INTAKE_SCRIPT = `
 (function () {
   var data = JSON.parse(document.getElementById("aic-intake-data").textContent);
-  var state = { presetId: null, result: null, busy: false };
+  var state = { result: null, busy: false };
   function $(id) { return document.getElementById(id); }
   var promptEl = $("aic-prompt"), countEl = $("aic-count"), errorEl = $("aic-error"), genBtn = $("aic-generate");
   var formEl = $("aic-form"), resultEl = $("aic-result"), imgEl = $("aic-img"), capEl = $("aic-caption");
   var approveBtn = $("aic-approve"), retryBtn = $("aic-retry"), error2El = $("aic-error2"), successEl = $("aic-success");
   promptEl.maxLength = data.maxPromptLength;
-  var wrap = $("aic-presets");
-  (data.presets || []).forEach(function (preset) {
-    var chip = document.createElement("button");
-    chip.type = "button";
-    chip.className = "chip";
-    chip.textContent = (preset.emoji || "✨") + " " + preset.name;
-    chip.setAttribute("aria-pressed", "false");
-    chip.addEventListener("click", function () {
-      state.presetId = state.presetId === preset.id ? null : preset.id;
-      var chips = wrap.querySelectorAll(".chip");
-      for (var i = 0; i < chips.length; i++) chips[i].setAttribute("aria-pressed", "false");
-      if (state.presetId) chip.setAttribute("aria-pressed", "true");
-      errorEl.hidden = true;
-    });
-    wrap.appendChild(chip);
-  });
   function counter() { countEl.textContent = promptEl.value.length + " / " + data.maxPromptLength; }
   promptEl.addEventListener("input", counter);
   counter();
@@ -97,7 +80,7 @@ const INTAKE_SCRIPT = `
   genBtn.addEventListener("click", function () {
     if (state.busy) return;
     var prompt = promptEl.value.trim();
-    if (!prompt && !state.presetId) { showError(errorEl, "Describe your design in a few words or pick a style."); promptEl.focus(); return; }
+    if (!prompt) { showError(errorEl, "Describe your design in a few words."); promptEl.focus(); return; }
     state.busy = true;
     genBtn.disabled = true;
     genBtn.textContent = "Designing your look…";
@@ -105,7 +88,7 @@ const INTAKE_SCRIPT = `
     fetch(data.proxy + "/generate", {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=UTF-8", Accept: "application/json" },
-      body: JSON.stringify({ productId: data.productId, variantId: data.variantId, prompt: prompt, presetId: state.presetId || undefined, surface: "order", productTitle: data.productTitle })
+      body: JSON.stringify({ productId: data.productId, variantId: data.variantId, prompt: prompt, surface: "order", productTitle: data.productTitle })
     }).then(readJson).then(function (out) {
       state.busy = false;
       genBtn.disabled = false;
@@ -116,7 +99,7 @@ const INTAKE_SCRIPT = `
       }
       state.result = out.data;
       imgEl.src = out.data.imageUrl;
-      capEl.textContent = [out.data.presetName, out.data.prompt].filter(Boolean).join(" · ") || "Your custom design";
+      capEl.textContent = out.data.prompt || "Your custom design";
       formEl.hidden = true;
       resultEl.hidden = false;
       error2El.hidden = true;
@@ -207,11 +190,9 @@ function intakePage(data: IntakePageData): string {
 <p class="sub">${escapeHtml(sub)}</p>
 <p class="intro">Describe how you want this item to look and preview your design. Your order is prepared exactly as you approve it.</p>
 <div id="aic-form">
-  <div class="label">Pick a style</div>
-  <div id="aic-presets" class="chips" role="group" aria-label="Style presets"></div>
-  <label class="label" for="aic-prompt">Or describe your own design</label>
+  <label class="label" for="aic-prompt">Describe your design</label>
   <textarea id="aic-prompt" rows="3" placeholder="e.g. Engrave 'J. Mwangi' in script font, centered"></textarea>
-  <div class="meta"><span id="aic-count"></span><span>Tip: pick a style and add your own words.</span></div>
+  <div class="meta"><span id="aic-count"></span><span>Describe the change you want.</span></div>
   <div id="aic-error" class="error" role="alert" hidden></div>
   <button id="aic-generate" class="btn primary" type="button">✨ Preview my design</button>
 </div>
@@ -282,11 +263,6 @@ export async function loader({ request }: LoaderFunctionArgs) {
     variantTitle: intake.variantTitle || "",
     orderName: intake.orderName || "",
     maxPromptLength: settings.maxPromptLength,
-    presets: settings.presets.map((preset) => ({
-      id: preset.id,
-      name: preset.name,
-      emoji: preset.emoji,
-    })),
     productId: intake.productId || "",
     variantId: intake.variantId || "",
   };
