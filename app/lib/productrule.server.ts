@@ -75,9 +75,8 @@ export function validateProductRulePayload(raw: unknown): RuleValidation {
   if (!Number.isFinite(surcharge) || surcharge < 0 || surcharge > MAX_SURCHARGE_CENTS) {
     errors.push(`Customization fee must be between 0 and ${(MAX_SURCHARGE_CENTS / 100).toFixed(2)}.`);
   }
-  if (!allowFreeform && allowedPresetIds.length === 0) {
-    errors.push("Allow at least one style or free-text prompts, otherwise nothing can be customized.");
-  }
+  // NOTE: an empty allowedPresetIds list means "all shop presets are allowed", so
+  // allowFreeform: false with no explicit styles ticked is valid — don't reject it.
 
   if (errors.length) return { ok: false, errors };
   return {
