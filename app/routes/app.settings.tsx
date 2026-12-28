@@ -155,6 +155,17 @@ export default function SettingsPage() {
         </s-stack>
       </s-section>
 
+      <s-section heading="Per-product customization">
+        <s-stack direction="block" gap="base">
+          <s-paragraph>
+            The settings on this page apply to every product. To override them for a single product,
+            open its own customization settings: turn customization on or off, limit which styles the
+            shopper can pick, turn off free-text prompts, or add a customization fee per item.
+          </s-paragraph>
+          <s-link href="/app/products">Set customization per product</s-link>
+        </s-stack>
+      </s-section>
+
       <s-section heading="Labels">
         <s-stack direction="block" gap="base">
           <s-text-field
