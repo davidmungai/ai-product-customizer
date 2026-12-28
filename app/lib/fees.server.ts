@@ -22,6 +22,12 @@ interface ShopifyFunctionNode {
   id: string;
   title: string;
   apiType: string;
+  handle: string;
+}
+
+export interface FeeFunction {
+  id: string;
+  handle: string;
 }
 
 async function gql<T>(
@@ -37,13 +43,13 @@ async function gql<T>(
   return payload.data ?? null;
 }
 
-/** Find this app's cart transform function id (deployed with `shopify app deploy`). */
-export async function findFeeFunction(admin: AdminGraphql): Promise<string | null> {
+/** Find this app's cart transform function (deployed with `shopify app deploy`). */
+export async function findFeeFunction(admin: AdminGraphql): Promise<FeeFunction | null> {
   const data = await gql<{ shopifyFunctions?: { nodes?: ShopifyFunctionNode[] } }>(
     admin,
     `#graphql
           query AiCustomizerFeeFunctions {
-      shopifyFunctions(first: 100) { nodes { id title apiType } }
+      shopifyFunctions(first: 100) { nodes { id title apiType handle } }
     }`,
   );
   const nodes = data?.shopifyFunctions?.nodes ?? [];
@@ -53,7 +59,7 @@ export async function findFeeFunction(admin: AdminGraphql): Promise<string | nul
   );
   const match =
     transforms.find((n) => n.title.toLowerCase().includes(FUNCTION_TITLE_HINT)) ?? transforms[0];
-  return match?.id ?? null;
+  return match ? { id: match.id, handle: match.handle } : null;
 }
 
 export interface FeesResult {
@@ -116,8 +122,8 @@ export async function enableFees(admin: AdminGraphql, shop: string): Promise<Fee
   const settings = await prisma.shopSettings.findUnique({ where: { shop } });
   if (settings?.cartTransformId) return { ok: true };
 
-  const functionId = await findFeeFunction(admin);
-  if (!functionId) {
+  const fn = await findFeeFunction(admin);
+  if (!fn) {
     return {
       ok: false,
       error:
@@ -137,7 +143,7 @@ export async function enableFees(admin: AdminGraphql, shop: string): Promise<Fee
     }`,
   );
   let id: string | null =
-    existing?.cartTransforms?.nodes?.find((node) => node.functionId === functionId)?.id ?? null;
+    existing?.cartTransforms?.nodes?.find((node) => node.functionId === fn.id)?.id ?? null;
 
   if (!id) {
     const data = await gql<{
@@ -148,13 +154,13 @@ export async function enableFees(admin: AdminGraphql, shop: string): Promise<Fee
     }>(
       admin,
       `#graphql
-          mutation AiCustomizerCartTransformCreate($functionId: ID!) {
-      cartTransformCreate(functionId: $functionId, blockOnFailure: false) {
+          mutation AiCustomizerCartTransformCreate($functionHandle: String!, $blockOnFailure: Boolean!) {
+      cartTransformCreate(functionHandle: $functionHandle, blockOnFailure: $blockOnFailure) {
         cartTransform { id }
         userErrors { field message }
       }
     }`,
-      { functionId },
+      { functionHandle: fn.handle, blockOnFailure: false },
     );
     const errors = data?.cartTransformCreate?.userErrors ?? [];
     id = data?.cartTransformCreate?.cartTransform?.id ?? null;
