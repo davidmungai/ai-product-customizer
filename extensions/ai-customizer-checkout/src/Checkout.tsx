@@ -35,7 +35,7 @@ interface GenerationResult {
   prompt: string;
 }
 
-const AI_ATTRIBUTE_KEYS = ["AI Design", "AI Preview", "_ai_gen"];
+const AI_ATTRIBUTE_KEYS = ["AI Design", "AI Preview", "_ai_preview", "_ai_gen"];
 const PROXY_PATH = "/apps/ai-customizer";
 
 /** Config is per product (rules may differ per product); cached per product id. */
@@ -109,6 +109,14 @@ function LineCustomizer() {
   }, [baseUrl, productId]);
 
   const existingDesign = line.attributes.find((attribute) => attribute.key === "AI Design");
+  const previewAttribute = line.attributes.find(
+    (attribute) => attribute.key === "_ai_preview" || attribute.key === "AI Preview",
+  );
+  const previewUrl = previewAttribute
+    ? previewAttribute.value.startsWith("/")
+      ? `${storefrontOrigin}${previewAttribute.value}`
+      : previewAttribute.value
+    : null;
   const canUpdate = instructions.lines.canUpdateCartLine;
 
   const generate = useCallback(async () => {
@@ -169,7 +177,7 @@ function LineCustomizer() {
         attributes: [
           ...preserved,
           { key: "AI Design", value: designLabel(result) },
-          { key: "AI Preview", value: `${storefrontOrigin}${result.imageUrl}` },
+          { key: "_ai_preview", value: `${storefrontOrigin}${result.imageUrl}` },
           { key: "_ai_gen", value: result.generationId },
         ],
       });
@@ -213,6 +221,15 @@ function LineCustomizer() {
           <s-text type="strong" tone="success">
             AI design applied
           </s-text>
+        )}
+        {previewUrl && (
+          <s-image
+            src={previewUrl}
+            alt="Your AI design preview"
+            borderRadius="base"
+            objectFit="contain"
+            loading="lazy"
+          />
         )}
         {existingDesign && <s-text color="subdued">AI design: {existingDesign.value}</s-text>}
         <s-stack direction="inline" gap="small">

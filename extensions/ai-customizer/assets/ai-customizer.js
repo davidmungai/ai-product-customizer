@@ -117,8 +117,9 @@
     Object.keys(existing || {}).forEach(function (key) {
       props[key] = existing[key];
     });
+    delete props["AI Preview"];
     props["AI Design"] = label;
-    props["AI Preview"] = absoluteUrl(result.imageUrl);
+    props["_ai_preview"] = absoluteUrl(result.imageUrl);
     props["_ai_gen"] = result.generationId;
     if (result && result.optsAttribute) props["_ai_opts"] = result.optsAttribute;
     if (result && result.customizations && result.customizations.length) {
@@ -820,6 +821,8 @@
     img.height = 56;
     img.loading = "lazy";
     if (item.image) img.src = item.image;
+    var cartPreview = item.properties && (item.properties["_ai_preview"] || item.properties["AI Preview"]);
+    if (cartPreview) img.src = cartPreview;
     row.appendChild(img);
 
     var info = el("div", "aic-cart-row__info");
