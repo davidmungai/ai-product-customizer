@@ -10,6 +10,13 @@
   display: none !important;
 }
 
+/* Author `display` rules (.aic-launch is inline-flex) otherwise override the
+   UA [hidden] rule, leaving hidden-by-default elements visible. Any element
+   inside the widget root marked [hidden] must stay invisible. */
+.aic-root [hidden] {
+  display: none !important;
+}
+
 /* ---- Launch button -------------------------------------------------------- */
 
 .aic-launch {

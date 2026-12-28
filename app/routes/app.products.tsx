@@ -160,22 +160,28 @@ function ProductRuleCard({
     });
   };
 
-  const save = () => {
+  const submitRule = (next: {
+    enabled?: boolean;
+    allowFreeform?: boolean;
+    allowed?: string[];
+  }) => {
     const cents = Math.round((Number(fee) || 0) * 100);
     fetcher.submit(
       {
         intent: "saveRule",
         productId: product.id,
         payload: JSON.stringify({
-          enabled,
-          allowFreeform,
-          allowedPresetIds: allowed,
+          enabled: next.enabled ?? enabled,
+          allowFreeform: next.allowFreeform ?? allowFreeform,
+          allowedPresetIds: next.allowed ?? allowed,
           surchargeCents: cents,
         }),
       },
       { method: "POST" },
     );
   };
+
+  const save = () => submitRule({});
 
   const reset = () => {
     fetcher.submit({ intent: "resetRule", productId: product.id }, { method: "POST" });
@@ -206,12 +212,20 @@ function ProductRuleCard({
         <s-switch
           label="Allow AI customization on this product"
           checked={enabled}
-          onChange={(event) => setEnabled(Boolean(event.currentTarget.checked))}
+          onChange={(event) => {
+            const next = Boolean(event.currentTarget.checked);
+            setEnabled(next);
+            submitRule({ enabled: next });
+          }}
         />
         <s-switch
           label="Let shoppers describe their own design (free text)"
           checked={allowFreeform}
-          onChange={(event) => setAllowFreeform(Boolean(event.currentTarget.checked))}
+          onChange={(event) => {
+            const next = Boolean(event.currentTarget.checked);
+            setAllowFreeform(next);
+            submitRule({ allowFreeform: next });
+          }}
         />
 
         <s-paragraph>
@@ -223,7 +237,14 @@ function ProductRuleCard({
               key={preset.id}
               label={`${preset.emoji} ${preset.name}`}
               checked={allowed.includes(preset.id)}
-              onChange={(event) => togglePreset(preset.id, Boolean(event.currentTarget.checked))}
+              onChange={(event) => {
+                const checked = Boolean(event.currentTarget.checked);
+                const next = checked
+                  ? [...new Set([...allowed, preset.id])]
+                  : allowed.filter((item) => item !== preset.id);
+                setAllowed(next);
+                submitRule({ allowed: next });
+              }}
             />
           ))}
         </s-stack>

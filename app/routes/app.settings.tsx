@@ -111,18 +111,26 @@ export default function SettingsPage() {
           },
     );
 
-  const save = () => {
+  const submitForm = (next: FormState) => {
     fetcher.submit(
       {
         payload: JSON.stringify({
-          ...form,
-          maxPromptLength: Number(form.maxPromptLength),
-          hourlyLimit: Number(form.hourlyLimit),
-          monthlyQuota: Number(form.monthlyQuota),
+          ...next,
+          maxPromptLength: Number(next.maxPromptLength),
+          hourlyLimit: Number(next.hourlyLimit),
+          monthlyQuota: Number(next.monthlyQuota),
         }),
       },
       { method: "POST" },
     );
+  };
+
+  const save = () => submitForm(form);
+
+  // Toggling the master switch applies immediately (no separate Save click).
+  const setEnabled = (next: boolean) => {
+    update("enabled", next);
+    submitForm({ ...form, enabled: next });
   };
 
   return (
@@ -146,7 +154,7 @@ export default function SettingsPage() {
           <s-switch
             label="Show AI customization on your storefront"
             checked={form.enabled}
-            onChange={(event) => update("enabled", Boolean(event.currentTarget.checked))}
+            onChange={(event) => setEnabled(Boolean(event.currentTarget.checked))}
           />
           <s-paragraph>
             Turn this off to hide the customizer everywhere without removing the app blocks from your

@@ -36,6 +36,7 @@
       configCache[key] = fetch(url, {
         headers: { Accept: "application/json" },
         credentials: "same-origin",
+        cache: "no-store",
       })
         .then(function (res) {
           if (!res.ok) throw new Error("config " + res.status);
