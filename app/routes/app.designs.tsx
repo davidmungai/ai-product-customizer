@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from "react";
+import { useState } from "react";
 import type { LoaderFunctionArgs } from "react-router";
 import { useLoaderData } from "react-router";
 import { authenticate } from "../shopify.server";
@@ -27,7 +27,7 @@ interface DesignRow {
 interface ProductGroup {
   productId: string;
   productTitle: string;
-  /** Total generations for this product: the "Customizations made" count. */
+  /** Total generations for this product. */
   count: number;
   designs: DesignRow[];
 }
@@ -94,15 +94,19 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
 const DISCORD = {
   panel: "#313338",
+  sidebar: "#2b2d31",
   embed: "#2b2d31",
+  input: "#383a40",
   text: "#dbdee1",
   strong: "#f2f3f5",
   muted: "#949ba4",
+  faint: "#80848e",
   link: "#00a8fc",
   blurple: "#5865F2",
   green: "#57F287",
   red: "#ED4245",
   neutral: "#4e5058",
+  divider: "#1f2023",
   font: "'gg sans', 'Noto Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif",
 };
 
@@ -132,228 +136,181 @@ function formatDiscordTime(iso: string): string {
   return sameDay ? `Today at ${time}` : `${d.toLocaleDateString()} ${time}`;
 }
 
-const CAROUSEL_CARD_WIDTH = 312;
+const AI_AVATAR: React.CSSProperties = {
+  width: 32,
+  height: 32,
+  borderRadius: "50%",
+  background: "linear-gradient(135deg, #5865F2, #EB459E)",
+  color: "#fff",
+  fontSize: 11,
+  fontWeight: 700,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  flexShrink: 0,
+};
 
-function DesignCarousel({
-  designs,
+const CHIP: React.CSSProperties = {
+  background: DISCORD.embed,
+  border: "1px solid #4e5058",
+  color: DISCORD.text,
+  borderRadius: 4,
+  padding: "1px 6px",
+  fontSize: 11,
+  whiteSpace: "nowrap",
+};
+
+function ShopperMessage({ design }: { design: DesignRow }) {
+  return (
+    <div style={{ display: "flex", gap: 12 }}>
+      <span
+        style={{
+          ...AI_AVATAR,
+          background: "#3ba55d",
+          fontSize: 13,
+        }}
+      >
+        S
+      </span>
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <span style={{ color: DISCORD.strong, fontWeight: 600, fontSize: 14 }}>Shopper</span>
+          <time style={{ color: DISCORD.muted, fontSize: 11 }}>
+            {formatDiscordTime(design.createdAt)}
+          </time>
+        </div>
+        <div style={{ color: DISCORD.text, fontSize: 14, marginTop: 2, overflowWrap: "anywhere" }}>
+          {design.prompt || "Picked a style preset"}
+        </div>
+        <div style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
+          {design.presetName && <span style={CHIP}>style: {design.presetName}</span>}
+          <span style={CHIP}>{design.surface}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AiReply({
+  design,
   shop,
   productTitle,
 }: {
-  designs: DesignRow[];
+  design: DesignRow;
   shop: string;
   productTitle: string;
 }) {
-  const trackRef = useRef<HTMLDivElement>(null);
-  const [index, setIndex] = useState(0);
-
-  const scrollToIndex = (next: number) => {
-    const el = trackRef.current;
-    if (!el) return;
-    const clamped = Math.min(designs.length - 1, Math.max(0, next));
-    el.scrollTo({ left: clamped * CAROUSEL_CARD_WIDTH, behavior: "smooth" });
-    setIndex(clamped);
-  };
-
-  const arrow = (disabled: boolean): React.CSSProperties => ({
-    flexShrink: 0,
-    width: 34,
-    height: 34,
-    borderRadius: "50%",
-    border: "none",
-    background: DISCORD.neutral,
-    color: "#fff",
-    fontSize: 18,
-    lineHeight: 1,
-    cursor: disabled ? "default" : "pointer",
-    opacity: disabled ? 0.35 : 1,
-  });
-
+  const st = designStatus(design, shop);
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 10,
-        background: DISCORD.panel,
-        borderRadius: 10,
-        padding: 12,
-        fontFamily: DISCORD.font,
-        margin: "4px 0 10px",
-      }}
-    >
-      <button
-        type="button"
-        aria-label="Previous customization"
-        disabled={index <= 0}
-        onClick={() => scrollToIndex(index - 1)}
-        style={arrow(index <= 0)}
-      >
-        ‹
-      </button>
-      <div
-        ref={trackRef}
-        style={{
-          display: "flex",
-          gap: 12,
-          overflowX: "auto",
-          scrollSnapType: "x mandatory",
-          scrollbarWidth: "thin",
-          flex: 1,
-        }}
-      >
-        {designs.map((design, i) => {
-          const st = designStatus(design, shop);
-          return (
-            <article
-              key={design.id}
+    <div style={{ display: "flex", gap: 12 }}>
+      <span style={AI_AVATAR}>AI</span>
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <span style={{ color: DISCORD.strong, fontWeight: 600, fontSize: 14 }}>
+            AI Customizer
+          </span>
+          <span
+            style={{
+              background: DISCORD.blurple,
+              color: "#fff",
+              fontSize: 10,
+              fontWeight: 700,
+              letterSpacing: 0.2,
+              padding: "1px 4px",
+              borderRadius: 3,
+              lineHeight: 1.4,
+            }}
+          >
+            APP
+          </span>
+          <time style={{ color: DISCORD.muted, fontSize: 11 }}>
+            {formatDiscordTime(design.createdAt)}
+          </time>
+        </div>
+
+        <article
+          style={{
+            marginTop: 6,
+            background: DISCORD.embed,
+            borderLeft: `4px solid ${st.color}`,
+            borderRadius: 6,
+            padding: "10px 14px 12px 12px",
+            color: DISCORD.text,
+            maxWidth: 440,
+            boxShadow: "0 1px 0 rgba(0,0,0,0.24), 0 0 0 1px rgba(0,0,0,0.18)",
+          }}
+        >
+          <div style={{ color: DISCORD.link, fontWeight: 600, fontSize: 15 }}>
+            {productTitle}
+            {design.presetName ? ` · ${design.presetName}` : " · Custom design"}
+          </div>
+          {design.imageUrl ? (
+            <img
+              src={design.imageUrl}
+              alt={`AI design for ${productTitle}`}
               style={{
-                flex: "0 0 300px",
-                scrollSnapAlign: "start",
-                background: DISCORD.embed,
-                borderLeft: `4px solid ${st.color}`,
+                display: "block",
+                width: "100%",
+                height: 200,
+                objectFit: "cover",
                 borderRadius: 6,
-                padding: "12px 14px 12px 12px",
-                color: DISCORD.text,
-                boxShadow: "0 1px 0 rgba(0,0,0,0.24), 0 0 0 1px rgba(0,0,0,0.18)",
+                marginTop: 8,
+              }}
+            />
+          ) : (
+            <div
+              style={{
+                height: 200,
+                borderRadius: 6,
+                marginTop: 8,
+                background: "#232428",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontSize: 12,
+                color: DISCORD.muted,
               }}
             >
-              <header style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <span
-                  style={{
-                    width: 24,
-                    height: 24,
-                    borderRadius: "50%",
-                    background: "linear-gradient(135deg, #5865F2, #EB459E)",
-                    color: "#fff",
-                    fontSize: 10,
-                    fontWeight: 700,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    flexShrink: 0,
-                  }}
-                >
-                  AI
-                </span>
-                <span style={{ color: DISCORD.strong, fontWeight: 600, fontSize: 14 }}>
-                  AI Customizer
-                </span>
-                <span
-                  style={{
-                    background: DISCORD.blurple,
-                    color: "#fff",
-                    fontSize: 10,
-                    fontWeight: 700,
-                    letterSpacing: 0.2,
-                    padding: "1px 4px",
-                    borderRadius: 3,
-                  }}
-                >
-                  APP
-                </span>
-                <time style={{ marginLeft: "auto", color: DISCORD.muted, fontSize: 11 }}>
-                  {formatDiscordTime(design.createdAt)}
-                </time>
-              </header>
-              <div style={{ color: DISCORD.link, fontWeight: 600, fontSize: 15, marginTop: 8 }}>
-                {productTitle}
-                {design.presetName ? ` · ${design.presetName}` : " · Custom design"}
-              </div>
-              <div style={{ fontSize: 13, marginTop: 4, overflowWrap: "anywhere" }}>
-                {design.prompt || "(style preset only)"}
-              </div>
-              {design.imageUrl ? (
-                <img
-                  src={design.imageUrl}
-                  alt={`AI design for ${design.presetName || design.prompt || "product"}`}
-                  style={{
-                    display: "block",
-                    width: "100%",
-                    height: 150,
-                    objectFit: "cover",
-                    borderRadius: 6,
-                    marginTop: 8,
-                  }}
-                />
-              ) : (
-                <div
-                  style={{
-                    height: 150,
-                    borderRadius: 6,
-                    marginTop: 8,
-                    background: "#232428",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: 12,
-                    color: DISCORD.muted,
-                  }}
-                >
-                  {design.status}
-                </div>
-              )}
-              <footer
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                  marginTop: 10,
-                  fontSize: 11,
-                  color: DISCORD.muted,
-                }}
+              {design.status}
+            </div>
+          )}
+          <footer
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+              marginTop: 10,
+              fontSize: 11,
+              color: DISCORD.muted,
+            }}
+          >
+            <span
+              style={{ width: 8, height: 8, borderRadius: "50%", background: st.color, flexShrink: 0 }}
+            />
+            {st.href ? (
+              <a
+                href={st.href}
+                target="_top"
+                style={{ color: st.color, fontWeight: 600, textDecoration: "none" }}
               >
-                <span
-                  style={{ width: 8, height: 8, borderRadius: "50%", background: st.color, flexShrink: 0 }}
-                />
-                {st.href ? (
-                  <a href={st.href} target="_top" style={{ color: st.color, fontWeight: 600, textDecoration: "none" }}>
-                    {st.label}
-                  </a>
-                ) : (
-                  <span>{st.label}</span>
-                )}
-                <span>•</span>
-                <span>{design.surface}</span>
-                <span style={{ marginLeft: "auto" }}>
-                  {i + 1} / {designs.length}
-                </span>
-              </footer>
-            </article>
-          );
-        })}
+                {st.label}
+              </a>
+            ) : (
+              <span>{st.label}</span>
+            )}
+            <span>•</span>
+            <span>{design.surface}</span>
+          </footer>
+        </article>
       </div>
-      <button
-        type="button"
-        aria-label="Next customization"
-        disabled={index >= designs.length - 1}
-        onClick={() => scrollToIndex(index + 1)}
-        style={arrow(index >= designs.length - 1)}
-      >
-        ›
-      </button>
     </div>
   );
 }
 
 export default function DesignsPage() {
   const { shop, products } = useLoaderData<typeof loader>();
-  const [open, setOpen] = useState<string | null>(null);
-
-  const th: React.CSSProperties = {
-    textAlign: "left",
-    padding: "10px 12px",
-    fontSize: 12,
-    fontWeight: 600,
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
-    opacity: 0.7,
-    borderBottom: "1px solid var(--p-color-border, #e1e3e5)",
-  };
-  const td: React.CSSProperties = {
-    padding: "12px",
-    borderBottom: "1px solid var(--p-color-border, #e1e3e5)",
-    verticalAlign: "middle",
-  };
+  const [activeId, setActiveId] = useState<string | null>(products[0]?.productId ?? null);
+  const active = products.find((p) => p.productId === activeId) ?? null;
 
   return (
     <s-page heading="Designs">
@@ -364,45 +321,203 @@ export default function DesignsPage() {
             under its product.
           </s-paragraph>
         ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr>
-                <th style={th}>Product</th>
-                <th style={{ ...th, width: 220 }}>Customizations made</th>
-                <th style={{ ...th, width: 48 }} aria-label="Expand row" />
-              </tr>
-            </thead>
-            <tbody>
-              {products.map((product) => {
-                const expanded = open === product.productId;
-                return (
-                  <Fragment key={product.productId}>
-                    <tr
-                      style={{ cursor: "pointer" }}
-                      onClick={() => setOpen(expanded ? null : product.productId)}
+          <div
+            style={{
+              display: "flex",
+              background: DISCORD.panel,
+              borderRadius: 10,
+              overflow: "hidden",
+              minHeight: 520,
+              maxHeight: 720,
+              fontFamily: DISCORD.font,
+              boxShadow: "0 1px 0 rgba(0,0,0,0.24), 0 0 0 1px rgba(0,0,0,0.18)",
+            }}
+          >
+            {/* Left: chat list */}
+            <aside
+              style={{
+                width: 250,
+                flexShrink: 0,
+                background: DISCORD.sidebar,
+                display: "flex",
+                flexDirection: "column",
+                borderRight: `1px solid ${DISCORD.divider}`,
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  padding: "12px 14px",
+                  borderBottom: `1px solid ${DISCORD.divider}`,
+                }}
+              >
+                <span style={{ ...AI_AVATAR, width: 28, height: 28 }}>AI</span>
+                <span style={{ color: DISCORD.strong, fontWeight: 700, fontSize: 14 }}>
+                  Customizer chats
+                </span>
+              </div>
+              <div
+                style={{
+                  padding: "12px 14px 4px",
+                  fontSize: 11,
+                  fontWeight: 700,
+                  letterSpacing: 0.04,
+                  textTransform: "uppercase",
+                  color: DISCORD.muted,
+                }}
+              >
+                Designs — {products.length}
+              </div>
+              <div style={{ flex: 1, overflowY: "auto", padding: "0 8px 10px" }}>
+                {products.map((product) => {
+                  const selected = product.productId === activeId;
+                  return (
+                    <button
+                      key={product.productId}
+                      type="button"
+                      onClick={() => setActiveId(product.productId)}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 6,
+                        width: "100%",
+                        textAlign: "left",
+                        border: "none",
+                        borderRadius: 6,
+                        padding: "8px 10px",
+                        marginBottom: 2,
+                        background: selected ? "#404249" : "transparent",
+                        color: selected ? DISCORD.strong : DISCORD.muted,
+                        cursor: "pointer",
+                        fontSize: 14,
+                      }}
                     >
-                      <td style={{ ...td, fontWeight: 600 }}>{product.productTitle}</td>
-                      <td style={td}>{product.count}</td>
-                      <td style={{ ...td, textAlign: "center", opacity: 0.7 }}>
-                        {expanded ? "▴" : "▾"}
-                      </td>
-                    </tr>
-                    {expanded && (
-                      <tr>
-                        <td colSpan={3} style={{ padding: "0 12px 4px" }}>
-                          <DesignCarousel
-                            designs={product.designs}
-                            shop={shop}
-                            productTitle={product.productTitle}
-                          />
-                        </td>
-                      </tr>
-                    )}
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
+                      <span style={{ color: selected ? DISCORD.strong : DISCORD.faint, fontWeight: 700 }}>
+                        #
+                      </span>
+                      <span
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                          fontWeight: selected ? 600 : 500,
+                        }}
+                      >
+                        {product.productTitle}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 700,
+                          color: "#fff",
+                          background: selected ? DISCORD.blurple : "#4e5058",
+                          borderRadius: 10,
+                          padding: "1px 6px",
+                          flexShrink: 0,
+                        }}
+                      >
+                        {product.count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </aside>
+
+            {/* Right: the conversation */}
+            <section
+              style={{
+                flex: 1,
+                minWidth: 0,
+                display: "flex",
+                flexDirection: "column",
+                background: DISCORD.panel,
+              }}
+            >
+              {active ? (
+                <>
+                  <header
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      padding: "12px 16px",
+                      borderBottom: `1px solid ${DISCORD.divider}`,
+                      flexShrink: 0,
+                    }}
+                  >
+                    <span style={{ color: DISCORD.faint, fontWeight: 700, fontSize: 18 }}>#</span>
+                    <span style={{ color: DISCORD.strong, fontWeight: 700, fontSize: 15 }}>
+                      {active.productTitle}
+                    </span>
+                    <span style={{ color: DISCORD.muted, fontSize: 12, marginLeft: 6 }}>
+                      {active.count} customization{active.count === 1 ? "" : "s"} · most recent{" "}
+                      {formatDiscordTime(active.designs[0].createdAt)}
+                    </span>
+                  </header>
+
+                  <div
+                    style={{
+                      flex: 1,
+                      overflowY: "auto",
+                      padding: "18px 16px 8px",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 18,
+                    }}
+                  >
+                    {/* oldest first, like a chat transcript */}
+                    {active.designs
+                      .slice()
+                      .reverse()
+                      .map((design) => (
+                        <div key={design.id} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                          <ShopperMessage design={design} />
+                          <AiReply design={design} shop={shop} productTitle={active.productTitle} />
+                        </div>
+                      ))}
+                  </div>
+
+                  {/* read-only input bar */}
+                  <div
+                    style={{
+                      padding: "0 16px 14px",
+                      flexShrink: 0,
+                    }}
+                  >
+                    <div
+                      style={{
+                        background: DISCORD.input,
+                        borderRadius: 8,
+                        padding: "10px 14px",
+                        color: DISCORD.faint,
+                        fontSize: 13,
+                      }}
+                    >
+                      Design log is read-only — shoppers chat with the customizer on your storefront.
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div
+                  style={{
+                    flex: 1,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    color: DISCORD.muted,
+                    fontSize: 13,
+                  }}
+                >
+                  Pick a chat on the left to see its conversation.
+                </div>
+              )}
+            </section>
+          </div>
         )}
       </s-section>
     </s-page>
