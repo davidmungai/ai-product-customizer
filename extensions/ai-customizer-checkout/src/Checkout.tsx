@@ -25,6 +25,8 @@ interface WidgetConfig {
   modalTitle: string;
   modalIntro: string;
   maxPromptLength: number;
+  allowFreeform?: boolean;
+  surcharge?: { cents: number; currency: string | null };
   presets: Array<{ id: string; name: string; emoji: string }>;
 }
 
@@ -38,17 +40,30 @@ interface GenerationResult {
 const AI_ATTRIBUTE_KEYS = ["AI Design", "AI Preview", "_ai_gen"];
 const PROXY_PATH = "/apps/ai-customizer";
 
-/** Config is shop-wide; cache it across line item instances. */
+/** Config is per product (rules may differ per product); cached per product id. */
 const configCache = new Map<string, Promise<WidgetConfig | null>>();
 
-function loadConfig(baseUrl: string): Promise<WidgetConfig | null> {
-  const cached = configCache.get(baseUrl);
+function loadConfig(baseUrl: string, productId: string): Promise<WidgetConfig | null> {
+  const key = `${baseUrl}::${productId}`;
+  const cached = configCache.get(key);
   if (cached) return cached;
-  const request = fetch(`${baseUrl}/config`, { headers: { Accept: "application/json" } })
+  const request = fetch(
+    `${baseUrl}/config${productId ? `?productId=${encodeURIComponent(productId)}` : ""}`,
+    { headers: { Accept: "application/json" } },
+  )
     .then(async (response) => (response.ok ? ((await response.json()) as WidgetConfig) : null))
     .catch(() => null);
-  configCache.set(baseUrl, request);
+  configCache.set(key, request);
   return request;
+}
+
+function formatMoney(cents: number, currency: string | null): string {
+  const amount = (Number(cents) || 0) / 100;
+  try {
+    return new Intl.NumberFormat(undefined, { style: "currency", currency: currency || "USD" }).format(amount);
+  } catch {
+    return `${amount.toFixed(2)} ${currency || ""}`.trim();
+  }
 }
 
 function designLabel(result: GenerationResult): string {
@@ -85,27 +100,28 @@ function LineCustomizer() {
   const [result, setResult] = useState<GenerationResult | null>(null);
   const [saved, setSaved] = useState(false);
 
+  const merchandise = line.merchandise;
+  const productId = merchandise.product?.id?.split("/").pop() ?? "";
+  const variantId = merchandise.id.split("/").pop() ?? "";
+
   useEffect(() => {
     let cancelled = false;
-    loadConfig(baseUrl).then((loaded) => {
+    loadConfig(baseUrl, productId).then((loaded) => {
       if (!cancelled) setConfig(loaded);
     });
     return () => {
       cancelled = true;
     };
-  }, [baseUrl]);
+  }, [baseUrl, productId]);
 
   const existingDesign = line.attributes.find((attribute) => attribute.key === "AI Design");
   const canUpdate = instructions.lines.canUpdateCartLine;
 
-  const merchandise = line.merchandise;
-  const productId = merchandise.product?.id?.split("/").pop() ?? "";
-  const variantId = merchandise.id.split("/").pop() ?? "";
-
   const generate = useCallback(async () => {
     if (generating) return;
-    if (!prompt.trim() && !presetId) {
-      setError("Describe your design or pick a style.");
+    const freeformOn = config?.allowFreeform !== false;
+    if ((!freeformOn || !prompt.trim()) && !presetId) {
+      setError(freeformOn ? "Describe your design or pick a style." : "Pick a style to continue.");
       return;
     }
     setError(null);
@@ -118,7 +134,7 @@ function LineCustomizer() {
         body: JSON.stringify({
           productId,
           variantId,
-          prompt: prompt.trim(),
+          prompt: freeformOn ? prompt.trim() : "",
           presetId: presetId ?? undefined,
           surface: "checkout",
         }),
@@ -146,7 +162,7 @@ function LineCustomizer() {
     } finally {
       setGenerating(false);
     }
-  }, [baseUrl, generating, presetId, productId, prompt, variantId]);
+  }, [baseUrl, config, generating, presetId, productId, prompt, variantId]);
 
   const applyDesign = useCallback(async () => {
     if (!result || applying) return;
@@ -253,19 +269,27 @@ function LineCustomizer() {
             </s-stack>
           )}
 
-          <s-text-area
-            label="Or describe your design"
-            value={prompt}
-            rows={3}
-            maxLength={maxLength}
-            disabled={generating}
-            placeholder="e.g. Deep forest green with a gold crest on the chest"
-            onChange={(event: Event) => {
-              const target = event.currentTarget as HTMLTextAreaElement | HTMLInputElement | null;
-              setPrompt(String(target?.value ?? ""));
-              setError(null);
-            }}
-          />
+          {config.surcharge && config.surcharge.cents > 0 ? (
+            <s-text type="strong">
+              {`AI customization fee: ${formatMoney(config.surcharge.cents, config.surcharge.currency)} per item`}
+            </s-text>
+          ) : null}
+
+          {config.allowFreeform !== false && (
+            <s-text-area
+              label="Or describe your design"
+              value={prompt}
+              rows={3}
+              maxLength={maxLength}
+              disabled={generating}
+              placeholder="e.g. Deep forest green with a gold crest on the chest"
+              onChange={(event: Event) => {
+                const target = event.currentTarget as HTMLTextAreaElement | HTMLInputElement | null;
+                setPrompt(String(target?.value ?? ""));
+                setError(null);
+              }}
+            />
+          )}
 
           {error && (
             <s-banner tone="critical" heading="Couldn't create that design">

@@ -1,0 +1,28 @@
+query CartTransformRunInput {
+  presentmentCurrencyRate
+  cart {
+    lines {
+      id
+      quantity
+      cost {
+        amountPerQuantity {
+          amount
+        }
+      }
+      merchandise {
+        __typename
+        ... on ProductVariant {
+          id
+          product {
+            fee: metafield(namespace: "$app", key: "fee_cents") {
+              jsonValue
+            }
+          }
+        }
+      }
+      aiDesign: attribute(key: "AI Design") {
+        value
+      }
+    }
+  }
+}

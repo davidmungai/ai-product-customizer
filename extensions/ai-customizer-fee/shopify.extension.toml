@@ -1,0 +1,16 @@
+api_version = "2026-10"
+
+[[extensions]]
+name = "AI Customization Fee"
+handle = "ai-customizer-fee"
+uid = "baa95132-a60b-14fd-84a6-006e110a2e16385bdea8"
+type = "function"
+
+  [[extensions.targeting]]
+  target = "cart.transform.run"
+  input_query = "src/cart_transform_run.graphql"
+  export = "cart-transform-run"
+
+  [extensions.build]
+  command = ""
+  path = "dist/function.wasm"

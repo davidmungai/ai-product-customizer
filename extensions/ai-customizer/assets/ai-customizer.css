@@ -410,3 +410,13 @@
     flex: 1 1 100%;
   }
 }
+
+/* customization fee note shown in the modal when the merchant charges one */
+.aic-fee {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(17, 24, 39, 0.05);
+  font-size: 0.88rem;
+  font-weight: 600;
+}

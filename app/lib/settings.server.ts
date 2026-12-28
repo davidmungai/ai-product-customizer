@@ -16,6 +16,8 @@ export interface SettingsUpdate {
 
 export interface ShopSettings extends SettingsUpdate {
   shop: string;
+  /** Cart transform GID while customization fees are active on the shop. */
+  cartTransformId: string | null;
 }
 
 /** Load settings for a shop, creating the row with defaults on first access. */
@@ -37,6 +39,7 @@ export async function getShopSettings(shop: string): Promise<ShopSettings> {
     maxPromptLength: row.maxPromptLength,
     hourlyLimit: row.hourlyLimit,
     monthlyQuota: row.monthlyQuota,
+    cartTransformId: row.cartTransformId ?? null,
   };
 }
 
@@ -61,7 +64,7 @@ export async function saveShopSettings(
     update: data,
     create: { shop, ...data },
   });
-  return { ...update, shop: row.shop };
+  return { ...update, shop: row.shop, cartTransformId: row.cartTransformId ?? null };
 }
 
 function str(value: unknown): string {

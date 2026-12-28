@@ -15,7 +15,7 @@
   var DEFAULT_PROXY = "/apps/ai-customizer";
   var MAX_PRESET_SELECTION = 1;
 
-  var configPromise = null;
+  var configCache = {};
   var modal = null; // singleton modal controller
   var state = null; // active modal state
 
@@ -27,9 +27,13 @@
     return (root && root.getAttribute("data-aic-proxy")) || DEFAULT_PROXY;
   }
 
-  function getConfig(root) {
-    if (!configPromise) {
-      configPromise = fetch(proxyBase(root) + "/config", {
+  /** Config is per product when a productId is given (?productId=), cached per id. */
+  function getConfig(root, productId) {
+    var pid = String(productId || "").replace(/[^0-9]/g, "");
+    var key = pid || "default";
+    if (!configCache[key]) {
+      var url = proxyBase(root) + "/config" + (pid ? "?productId=" + encodeURIComponent(pid) : "");
+      configCache[key] = fetch(url, {
         headers: { Accept: "application/json" },
         credentials: "same-origin",
       })
@@ -38,11 +42,20 @@
           return res.json();
         })
         .catch(function (error) {
-          configPromise = null;
+          delete configCache[key];
           throw error;
         });
     }
-    return configPromise;
+    return configCache[key];
+  }
+
+  function formatMoney(cents, currency) {
+    var amount = (Number(cents) || 0) / 100;
+    try {
+      return new Intl.NumberFormat(undefined, { style: "currency", currency: currency || "USD" }).format(amount);
+    } catch (e) {
+      return amount.toFixed(2) + " " + (currency || "");
+    }
   }
 
   function el(tag, className, text) {
@@ -170,6 +183,9 @@
     metaRow.appendChild(counterEl);
     metaRow.appendChild(hintEl);
 
+    var feeEl = el("p", "aic-fee");
+    feeEl.setAttribute("hidden", "");
+
     var errorEl = el("div", "aic-error");
     errorEl.setAttribute("role", "alert");
     errorEl.setAttribute("hidden", "");
@@ -184,6 +200,7 @@
     formView.appendChild(promptLabel);
     formView.appendChild(textarea);
     formView.appendChild(metaRow);
+    formView.appendChild(feeEl);
     formView.appendChild(errorEl);
     formView.appendChild(generateBtn);
 
@@ -231,8 +248,11 @@
       formView: formView,
       introEl: introEl,
       presetsWrap: presetsWrap,
+      promptLabel: promptLabel,
+      metaRow: metaRow,
       textarea: textarea,
       counterEl: counterEl,
+      feeEl: feeEl,
       errorEl: errorEl,
       generateBtn: generateBtn,
       resultView: resultView,
@@ -387,6 +407,18 @@
     ctrl.introEl.style.display = config.modalIntro ? "" : "none";
     ctrl.textarea.value = "";
     ctrl.textarea.maxLength = config.maxPromptLength || 280;
+    var allowFreeform = config.allowFreeform !== false;
+    ctrl.textarea.style.display = allowFreeform ? "" : "none";
+    ctrl.promptLabel.style.display = allowFreeform ? "" : "none";
+    ctrl.metaRow.style.display = allowFreeform ? "" : "none";
+    var feeCents = config.surcharge && config.surcharge.cents ? Number(config.surcharge.cents) : 0;
+    if (feeCents > 0) {
+      ctrl.feeEl.textContent =
+        "AI customization fee: " + formatMoney(feeCents, config.surcharge.currency) + " per item";
+      ctrl.feeEl.removeAttribute("hidden");
+    } else {
+      ctrl.feeEl.setAttribute("hidden", "");
+    }
     ctrl.errorEl.setAttribute("hidden", "");
     ctrl.resultError.setAttribute("hidden", "");
     renderPresets(config, ctrl);
@@ -408,7 +440,7 @@
     document.documentElement.style.overflow = "hidden";
     document.body.classList.add("aic-modal-open");
     ctrl.dialog.focus();
-    ctrl.textarea.focus();
+    if (allowFreeform) ctrl.textarea.focus();
   }
 
   function showResult(result) {
@@ -433,10 +465,16 @@
   function generate() {
     if (!state || state.generating) return;
     var ctrl = modal;
-    var prompt = ctrl.textarea.value.trim();
+    var freeformOn = !state.config || state.config.allowFreeform !== false;
+    var prompt = freeformOn ? ctrl.textarea.value.trim() : "";
     if (!prompt && !state.selectedPresetId) {
-      showError(ctrl.errorEl, "Describe your design in a few words or pick a style.");
-      ctrl.textarea.focus();
+      showError(
+        ctrl.errorEl,
+        freeformOn
+          ? "Describe your design in a few words or pick a style."
+          : "Pick one of the styles to continue.",
+      );
+      if (freeformOn) ctrl.textarea.focus();
       return;
     }
     clearError(ctrl.errorEl);
@@ -700,13 +738,19 @@
     btn.type = "button";
     btn.addEventListener("click", function (event) {
       event.preventDefault();
-      openModal(root, config, {
-        surface: "cart",
-        productId: String(item.product_id || ""),
-        productTitle: item.product_title || item.title || "",
-        variantId: String(item.variant_id || ""),
-        cartItem: item,
-      });
+      var pid = String(item.product_id || "");
+      getConfig(root, pid)
+        .then(function (cfg) {
+          if (!cfg || !cfg.enabled) return;
+          openModal(root, cfg, {
+            surface: "cart",
+            productId: pid,
+            productTitle: item.product_title || item.title || "",
+            variantId: String(item.variant_id || ""),
+            cartItem: item,
+          });
+        })
+        .catch(function () {});
     });
     row.appendChild(btn);
     return row;
@@ -758,24 +802,28 @@
   function init() {
     var roots = document.querySelectorAll("[data-aic-root]:not([data-aic-ready])");
     if (!roots.length) return;
-    var first = roots[0];
-    getConfig(first)
-      .then(function (config) {
-        if (!config || !config.enabled) return;
-        for (var i = 0; i < roots.length; i++) {
-          var root = roots[i];
-          if (root.hasAttribute("data-aic-ready")) continue;
-          root.setAttribute("data-aic-ready", "1");
-          if (root.getAttribute("data-aic-surface") === "cart") {
-            setupCartRoot(root, config);
-          } else {
-            setupProductRoot(root, config);
-          }
+    for (var i = 0; i < roots.length; i++) {
+      (function (root) {
+        if (root.hasAttribute("data-aic-ready")) return;
+        root.setAttribute("data-aic-ready", "1");
+        if (root.getAttribute("data-aic-surface") === "cart") {
+          getConfig(root, "")
+            .then(function (cfg) {
+              if (cfg && cfg.enabled) setupCartRoot(root, cfg);
+            })
+            .catch(function () {});
+        } else {
+          var pid = root.getAttribute("data-aic-product-id") || "";
+          getConfig(root, pid)
+            .then(function (cfg) {
+              if (cfg && cfg.enabled) setupProductRoot(root, cfg);
+            })
+            .catch(function () {
+              /* Leave blocks hidden when the app proxy is unavailable (e.g. app not installed). */
+            });
         }
-      })
-      .catch(function () {
-        /* Leave blocks hidden when the app proxy is unavailable (e.g. app not installed). */
-      });
+      })(roots[i]);
+    }
   }
 
   // Wire modal-level buttons once DOM is ready.

@@ -32,3 +32,6 @@ pnpm-lock.yaml
 
 # Generated design images + local data
 /data
+
+# Generated function codegen types
+/extensions/*/generated

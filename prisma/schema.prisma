@@ -55,6 +55,9 @@ model ShopSettings {
   intakeTag             String   @default("custom-order")
   intakeDeadlineHours   Int      @default(72)
   intakeHoldFulfillment Boolean  @default(true)
+  /// Cart transform (GID) that expands lines with an _ai_fee attribute into a fee component.
+  /// Null = customization fees are not active on this shop.
+  cartTransformId String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 }
@@ -140,4 +143,23 @@ model DataAccessLog {
   createdAt  DateTime @default(now())
 
   @@index([shop, createdAt])
+}
+
+/// Per-product customization rules: which styles/prompt freedom a product allows
+/// and the optional per-unit surcharge for customizing it.
+model ProductRule {
+  id             String   @id @default(cuid())
+  shop           String
+  productId      String
+  enabled        Boolean  @default(true)
+  allowFreeform  Boolean  @default(true)
+  /// JSON array of preset ids; empty string = every shop preset is allowed.
+  allowedPresets String   @default("")
+  /// Per-unit surcharge in the shop currency minor units (cents). 0 = free.
+  surchargeCents Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([shop, productId])
+  @@index([shop])
 }

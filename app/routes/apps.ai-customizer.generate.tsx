@@ -13,6 +13,7 @@ import {
 } from "../lib/quota.server";
 import { resolvePlan } from "../lib/billing.server";
 import { fetchProductImage, type AdminGraphql } from "../lib/product.server";
+import { effectiveProductConfig, getProductRule } from "../lib/productrule.server";
 import {
   imageUrlFor,
   json,
@@ -66,16 +67,32 @@ export async function action({ request }: ActionFunctionArgs) {
   }
   const variantId = digitsOnly(body.variantId) || null;
 
-  const shopperPrompt = sanitizePrompt(body.prompt ?? "", settings.maxPromptLength);
-  const preset =
-    typeof body.presetId === "string"
-      ? settings.presets.find((item) => item.id === body.presetId)
-      : undefined;
+  // Per-product rules: on/off, allowed styles, free-text prompt, surcharge.
+  const rule = await getProductRule(shop, productId);
+  const cfg = effectiveProductConfig(settings, rule);
+  if (!cfg.enabled) {
+    return jsonError(403, "DISABLED", "AI customization is turned off for this product.");
+  }
+
+  let shopperPrompt = sanitizePrompt(body.prompt ?? "", cfg.maxPromptLength);
+  if (!cfg.allowFreeform) {
+    // Free-text is off for this product: only preset styles can be used.
+    shopperPrompt = "";
+  }
+  const requestedPresetId = typeof body.presetId === "string" ? body.presetId : "";
+  const preset = requestedPresetId
+    ? cfg.presets.find((item) => item.id === requestedPresetId)
+    : undefined;
+  if (requestedPresetId && !preset) {
+    return jsonError(422, "INVALID_PRESET", "That style isn't available for this product.");
+  }
   if ((!shopperPrompt || shopperPrompt.length < 2) && !preset) {
     return jsonError(
       400,
       "INVALID_INPUT",
-      `Describe your design in a few words (up to ${settings.maxPromptLength} characters) or pick a style.`,
+      cfg.allowFreeform
+        ? `Describe your design in a few words (up to ${cfg.maxPromptLength} characters) or pick a style.`
+        : "Pick one of the styles available for this product.",
     );
   }
 
@@ -176,6 +193,7 @@ export async function action({ request }: ActionFunctionArgs) {
       imageUrl: imageUrlFor(generation.id),
       prompt: shopperPrompt ?? "",
       presetName: preset?.name ?? null,
+      surchargeCents: cfg.surchargeCents,
     });
   } catch (error) {
     const isAiError = error instanceof AiServiceError;
