@@ -127,7 +127,8 @@ export async function resolvePlan({
   }
 
   try {
-    const res = await admin.graphql(`#graphql query AiCustomizerShopGid { shop { id } }`);
+    const res = await admin.graphql(`#graphql
+          query AiCustomizerShopGid { shop { id } }`);
     const payload = (await res.json()) as { data?: { shop?: { id?: string } } };
     const shopId = payload.data?.shop?.id;
     if (!shopId) throw new Error("Shop id unavailable");

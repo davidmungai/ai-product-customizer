@@ -5,9 +5,11 @@ import type { AdminGraphql } from "./product.server";
  * Customization fees at checkout.
  *
  * The fee is applied by a Cart Transform function (extensions/ai-customizer-fee):
- * any cart line carrying the hidden `_ai_fee` property (surcharge in minor units,
- * set by the storefront widget / checkout extension) is expanded by the function
- * into the product component plus a separate fee component priced `_ai_fee`.
+ * the product's rule stores the per-item fee in the app-owned product metafield
+ * `$app.fee_cents`; the function reads it and, for any cart line carrying an AI
+ * design (the "AI Design" line property), re-prices the line with `lineExpand`
+ * (unit price + fee). Because the fee comes from the metafield, shoppers can't
+ * change it from the browser.
  *
  * A shop can have one cart transform per app. This module creates it with the
  * Admin API (`cartTransformCreate`) the first time the merchant turns fees on,
@@ -28,7 +30,10 @@ async function gql<T>(
   variables?: Record<string, unknown>,
 ): Promise<T | null> {
   const res = await admin.graphql(query, variables ? { variables } : undefined);
-  const payload = (await res.json()) as { data?: T };
+  const payload = (await res.json()) as { data?: T; errors?: Array<{ message?: string }> };
+  if (payload.errors?.length) {
+    console.warn("[fees] graphql errors:", JSON.stringify(payload.errors).slice(0, 300));
+  }
   return payload.data ?? null;
 }
 
@@ -36,12 +41,16 @@ async function gql<T>(
 export async function findFeeFunction(admin: AdminGraphql): Promise<string | null> {
   const data = await gql<{ shopifyFunctions?: { nodes?: ShopifyFunctionNode[] } }>(
     admin,
-    `#graphql query AiCustomizerFeeFunctions {
+    `#graphql
+          query AiCustomizerFeeFunctions {
       shopifyFunctions(first: 100) { nodes { id title apiType } }
     }`,
   );
   const nodes = data?.shopifyFunctions?.nodes ?? [];
-  const transforms = nodes.filter((n) => n.apiType === "CART_TRANSFORM");
+  // apiType is returned lowercase (e.g. "cart_transform") — match case-insensitively.
+  const transforms = nodes.filter((n) =>
+    String(n.apiType ?? "").toLowerCase().includes("cart_transform"),
+  );
   const match =
     transforms.find((n) => n.title.toLowerCase().includes(FUNCTION_TITLE_HINT)) ?? transforms[0];
   return match?.id ?? null;
@@ -65,7 +74,8 @@ export async function syncFeeMetafield(
   const productGid = productId.startsWith("gid://") ? productId : `gid://shopify/Product/${productId}`;
   try {
     const response = await admin.graphql(
-      `#graphql mutation AiCustomizerSetFeeMetafield($metafields: [MetafieldsSetInput!]!) {
+      `#graphql
+          mutation AiCustomizerSetFeeMetafield($metafields: [MetafieldsSetInput!]!) {
         metafieldsSet(metafields: $metafields) { userErrors { field message } }
       }`,
       {
@@ -115,25 +125,42 @@ export async function enableFees(admin: AdminGraphql, shop: string): Promise<Fee
     };
   }
 
-  const data = await gql<{
-    cartTransformCreate?: {
-      cartTransform?: { id: string } | null;
-      userErrors?: Array<{ field?: string[]; message?: string }>;
-    };
+  // Reuse a transform that already exists for our function (e.g. if the
+  // settings row was lost) instead of failing with "already exists".
+  const existing = await gql<{
+    cartTransforms?: { nodes?: Array<{ id: string; functionId: string }> };
   }>(
     admin,
-    `#graphql mutation AiCustomizerCartTransformCreate($functionId: ID!) {
+    `#graphql
+          query AiCustomizerCartTransforms {
+      cartTransforms(first: 10) { nodes { id functionId } }
+    }`,
+  );
+  let id: string | null =
+    existing?.cartTransforms?.nodes?.find((node) => node.functionId === functionId)?.id ?? null;
+
+  if (!id) {
+    const data = await gql<{
+      cartTransformCreate?: {
+        cartTransform?: { id: string } | null;
+        userErrors?: Array<{ field?: string[]; message?: string }>;
+      };
+    }>(
+      admin,
+      `#graphql
+          mutation AiCustomizerCartTransformCreate($functionId: ID!) {
       cartTransformCreate(functionId: $functionId, blockOnFailure: false) {
         cartTransform { id }
         userErrors { field message }
       }
     }`,
-    { functionId },
-  );
-  const errors = data?.cartTransformCreate?.userErrors ?? [];
-  const id = data?.cartTransformCreate?.cartTransform?.id;
-  if (errors.length || !id) {
-    return { ok: false, error: errors[0]?.message || "Shopify didn't create the cart transform." };
+      { functionId },
+    );
+    const errors = data?.cartTransformCreate?.userErrors ?? [];
+    id = data?.cartTransformCreate?.cartTransform?.id ?? null;
+    if (errors.length || !id) {
+      return { ok: false, error: errors[0]?.message || "Shopify didn't create the cart transform." };
+    }
   }
 
   await prisma.shopSettings.upsert({
@@ -154,7 +181,8 @@ export async function disableFees(admin: AdminGraphql, shop: string): Promise<Fe
     cartTransformDelete?: { deletedId?: string; userErrors?: Array<{ message?: string }> };
   }>(
     admin,
-    `#graphql mutation AiCustomizerCartTransformDelete($id: ID!) {
+    `#graphql
+          mutation AiCustomizerCartTransformDelete($id: ID!) {
       cartTransformDelete(id: $id) { deletedId userErrors { field message } }
     }`,
     { id },

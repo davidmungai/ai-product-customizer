@@ -25,7 +25,8 @@ async function shopCurrency(shop: string, admin: AdminGraphql | null | undefined
   let code = "USD";
   if (admin) {
     try {
-      const response = await admin.graphql(`#graphql query AiCustomizerShopCurrency { shop { currencyCode } }`);
+      const response = await admin.graphql(`#graphql
+          query AiCustomizerShopCurrency { shop { currencyCode } }`);
       const payload = (await response.json()) as { data?: { shop?: { currencyCode?: string } } };
       code = payload.data?.shop?.currencyCode || code;
     } catch {
