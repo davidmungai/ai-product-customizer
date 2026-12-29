@@ -1,7 +1,7 @@
 # Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
 
 client_id = "15efb740142fccc3d81f3b89568766c7"
-name = "AI Product Customizer"
+name = "Kustoma"
 application_url = "https://customizer.chekikeja.com"
 embedded = true
 

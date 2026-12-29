@@ -1,5 +1,5 @@
 /*!
- * AI Product Customizer — storefront widget
+ * Kustoma — storefront widget
  *
  * Powers two theme app blocks:
  *   - product: "Customize with AI" button -> modal -> generates a design ->

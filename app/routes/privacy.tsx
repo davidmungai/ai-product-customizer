@@ -1,8 +1,8 @@
 import type { MetaFunction } from "react-router";
 
 export const meta: MetaFunction = () => [
-  { title: "Privacy policy · AI Product Customizer" },
-  { name: "description", content: "How the AI Product Customizer app processes personal data." },
+  { title: "Privacy policy · Kustoma" },
+  { name: "description", content: "How the Kustoma app processes personal data." },
 ];
 
 const styles = {
@@ -16,12 +16,12 @@ const styles = {
 export default function PrivacyPolicy() {
   return (
     <main style={styles.main}>
-      <h1 style={styles.h1}>Privacy policy — AI Product Customizer</h1>
+      <h1 style={styles.h1}>Privacy policy — Kustoma</h1>
       <p>
         <em>Last updated: 2026-12-29</em>
       </p>
       <p>
-        AI Product Customizer ("the app", "we") is a Shopify app that lets a store's shoppers
+        Kustoma ("the app", "we") is a Shopify app that lets a store's shoppers
         customise a product with AI and approve the design after ordering. This policy explains the
         personal data the app processes on behalf of the merchant (the store that installs it), why,
         and for how long.

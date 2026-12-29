@@ -65,7 +65,7 @@ export default function DashboardPage() {
   const remaining = Math.max(0, data.quota - data.monthCount);
 
   return (
-    <s-page heading="AI Product Customizer">
+    <s-page heading="Kustoma">
       <s-button slot="primary-action" href={themeEditorUrl} target="_top">
         Open theme editor
       </s-button>
@@ -102,7 +102,7 @@ export default function DashboardPage() {
       <s-section heading="Get set up">
         <s-unordered-list>
           <s-list-item>
-            Add the <b>AI Product Customizer</b> app block to your product and cart templates in the{" "}
+            Add the <b>Kustoma</b> app block to your product and cart templates in the{" "}
             <s-link href={themeEditorUrl} target="_top">
               theme editor
             </s-link>{" "}

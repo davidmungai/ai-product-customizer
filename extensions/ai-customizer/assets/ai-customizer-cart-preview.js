@@ -1,4 +1,4 @@
-/* AI Product Customizer - render the actual AI design image on cart lines.
+/* Kustoma - render the actual AI design image on cart lines.
    Loaded by the app embed block on every storefront page, so it covers the
    cart page, the cart drawer and order-summary surfaces. */
 (function () {

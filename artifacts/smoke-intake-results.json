@@ -1,5 +1,5 @@
 {
-  "ranAt": "2026-12-25T18:12:16.365Z",
+  "ranAt": "2026-12-28T07:14:56.249Z",
   "base": "http://localhost:3100",
   "passed": 13,
   "failed": 0,
@@ -17,7 +17,7 @@
     {
       "name": "intake: awaiting_buyer with token, future expiry and encrypted buyer email",
       "pass": true,
-      "detail": "status=awaiting_buyer emailEncrypted=true expires=2026-12-28T18:11:56.819Z"
+      "detail": "status=awaiting_buyer emailEncrypted=true expires=2026-12-31T07:14:43.167Z"
     },
     {
       "name": "webhook: duplicate delivery does not create a second intake",
@@ -37,7 +37,7 @@
     {
       "name": "generate: live design for the intake line (surface=order)",
       "pass": true,
-      "detail": "status=200 generationId=cmy3b516r0009k5yb35nr4iw9 error="
+      "detail": "status=200 generationId=cmy6xzdzn0004k5oox4qc8juc error="
     },
     {
       "name": "generate: generation recorded with surface=order",
@@ -47,7 +47,7 @@
     {
       "name": "approve: intake approved with design, prompt and timestamp stored",
       "pass": true,
-      "detail": "status=200 intakeStatus=approved designFile=cmy3b516r0009k5yb35nr4iw9.jpg"
+      "detail": "status=200 intakeStatus=approved designFile=cmy6xzdzn0004k5oox4qc8juc.jpg"
     },
     {
       "name": "approve: second call is idempotent",

@@ -1,8 +1,8 @@
 import type { MetaFunction } from "react-router";
 
 export const meta: MetaFunction = () => [
-  { title: "Support · AI Product Customizer" },
-  { name: "description", content: "Support and contact for the AI Product Customizer Shopify app." },
+  { title: "Support · Kustoma" },
+  { name: "description", content: "Support and contact for the Kustoma Shopify app." },
 ];
 
 const styles = {
@@ -14,7 +14,7 @@ const styles = {
 export default function Support() {
   return (
     <main style={styles.main}>
-      <h1 style={styles.h1}>AI Product Customizer — support</h1>
+      <h1 style={styles.h1}>Kustoma — support</h1>
       <p>
         Need help with the app, found a bug, or want a feature? Email{" "}
         <a href="mailto:mungahdaudi@gmail.com">mungahdaudi@gmail.com</a> and we will reply within one

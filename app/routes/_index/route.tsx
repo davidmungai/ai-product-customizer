@@ -21,7 +21,7 @@ export default function App() {
   return (
     <div className={styles.index}>
       <div className={styles.content}>
-        <h1 className={styles.heading}>AI Product Customizer</h1>
+        <h1 className={styles.heading}>Kustoma</h1>
         <p className={styles.text}>
           Let shoppers design their own version of any product with AI, on the product page, in the
           cart, or at checkout, then buy exactly what they designed.
