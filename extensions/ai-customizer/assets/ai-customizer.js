@@ -132,8 +132,17 @@
 
   function designLabel(result) {
     var parts = [];
-    if (result.prompt) parts.push(result.prompt);
-    return (parts.join(": ") || "Custom AI design").slice(0, 200);
+    if (result && result.customizations && result.customizations.length) {
+      parts.push(
+        result.customizations
+          .map(function (c) {
+            return c.type + ": " + c.value;
+          })
+          .join(", "),
+      );
+    }
+    if (result && result.prompt) parts.push(result.prompt);
+    return (parts.join(" · ") || "Custom AI design").slice(0, 200);
   }
 
   /** Current variant id on the product page (honours a variant the shopper picked). */
