@@ -8,7 +8,11 @@ import { getShopSettings, saveShopSettings, validateSettingsPayload } from "../l
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
   const settings = await getShopSettings(session.shop);
+  const apiKey = process.env.SHOPIFY_API_KEY ?? "";
+  const activate = encodeURIComponent(`${apiKey}/ai-customizer-embed`);
+  const cartPreviewLink = `https://${session.shop}/admin/themes/current/editor?context=apps&activateAppId=${activate}`;
   return {
+    cartPreviewLink,
     settings: {
       enabled: settings.enabled,
       buttonLabel: settings.buttonLabel,
@@ -53,7 +57,7 @@ interface FormState {
 }
 
 export default function SettingsPage() {
-  const { settings } = useLoaderData<typeof loader>();
+  const { settings, cartPreviewLink } = useLoaderData<typeof loader>();
   const fetcher = useFetcher<typeof action>();
   const shopify = useAppBridge();
   const [form, setForm] = useState<FormState>({
@@ -129,6 +133,18 @@ export default function SettingsPage() {
             Turn this off to hide the customizer everywhere without removing the app blocks from your
             theme or the checkout extension.
           </s-paragraph>
+        </s-stack>
+      </s-section>
+
+      <s-section heading="Cart design previews">
+        <s-stack direction="block" gap="base">
+          <s-paragraph>
+            Cart previews show the shopper their AI design image on the cart page and in the cart
+            drawer. They load from an app embed in your theme, which stays off until you turn it on.
+          </s-paragraph>
+          <s-link href={cartPreviewLink} target="_blank">
+            Turn on cart previews
+          </s-link>
         </s-stack>
       </s-section>
 
